@@ -14,8 +14,6 @@ namespace magik
         uint32_t y_resolution;
 
         float* d_intrinsic_spectral_irradiance;
-        uint32_t* d_splat_queue_count;
-        uint32_t* d_splat_queue_id;
         float* d_renderbuffer;
         color_pipeline_descriptor_t color_pipeline_descriptor;
 
@@ -71,6 +69,8 @@ namespace magik
 
         kernel_splat_to_renderbuffer_t args;
         args.create(wavefront_buffer, color_settings, color_pipeline_descriptor, x_sample, d_renderbuffer);
+
+        check_cuda_errors(cudaStreamSynchronize(user_stream));
 
         bool successful = dispatch_list(supported_view_transforms{}, color_pipeline_descriptor.view_transform_type, [&](auto tag)
         {
