@@ -1,5 +1,4 @@
 #pragma once
-#include "magik.h"
 #include "cuda_host_device_utilities.h"
 #include <cstdio>
 #include <cstdlib>

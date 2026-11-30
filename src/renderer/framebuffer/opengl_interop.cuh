@@ -1,5 +1,6 @@
 #pragma once
 
+#include "magik.h"
 #include "internal_error.h"
 #include <stdint.h>
 

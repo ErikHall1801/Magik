@@ -79,6 +79,7 @@ namespace magik
 
         });
 
+        check_cuda_errors(cudaStreamSynchronize(user_stream));
         check_cuda_errors(cudaGetLastError());
     }
 }

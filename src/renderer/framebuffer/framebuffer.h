@@ -80,13 +80,12 @@ namespace magik
         framebuffer_collection_t render_framebuffer;
 
         std::atomic<bool> is_ready_framebuffer_updated = false;
-        bool clear_render_buffer = false;
     };
 
     // DCC 
     e_magik_result_types configure_external_framebuffer_collection(magik_framebuffer_collection_external_t* external_collection_framebuffer, e_magik_framebuffer_collection_config_types config_type);
 
-    e_magik_result_types fetch_framebuffer_collection(bool is_running, e_magik_manager_display_types display_type, framebuffer_swapchain_t& framebuffer_swapchain, magik_framebuffer_collection_external_t external_collection_framebuffer, bool* is_new_fetch);
+    e_magik_result_types fetch_framebuffer_collection(bool is_running, e_magik_manager_display_types display_type, e_magik_activity_types activity_type, framebuffer_swapchain_t& framebuffer_swapchain, magik_framebuffer_collection_external_t external_collection_framebuffer, bool* is_new_fetch);
 
     e_magik_result_types extract_config_host(bool is_running, magik_framebuffer_container_config_host_t* container, magik_framebuffer_collection_external_t external_collection_framebuffer, const char* name);
 
@@ -98,6 +97,7 @@ namespace magik
     struct update_framebuffer_swapchain_t
     {
         e_magik_framebuffer_update_policy_types& update_policy;
+        e_magik_manager_display_types display_type;
 
         framebuffer_swapchain_t& framebuffer_swapchain;
         uint32_t x_resolution_target;
@@ -108,5 +108,5 @@ namespace magik
 
     void initialize_framebuffer_swapchain(framebuffer_swapchain_t& framebuffer_swapchain);
 
-    void release_framebuffer_swapchain(framebuffer_swapchain_t& framebuffer_swapchain);
+    void release_framebuffer_swapchain(framebuffer_swapchain_t& framebuffer_swapchain, e_magik_manager_display_types display_type);
 }

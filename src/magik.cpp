@@ -149,7 +149,7 @@ MAGIK_API e_magik_result_types magik_configure_framebuffer_collection(magik_fram
 
 MAGIK_API e_magik_result_types magik_framebuffer_collection_fetch(magik_render_manager_t manager, bool* is_new_fetch, magik_framebuffer_collection_external_t framebuffer)
 {
-    return magik::fetch_framebuffer_collection(manager->is_running.load(std::memory_order_relaxed), manager->display_type, manager->framebuffer_swapchain, framebuffer, is_new_fetch);
+    return magik::fetch_framebuffer_collection(manager->is_running.load(std::memory_order_relaxed), manager->display_type, manager->activity.type, manager->framebuffer_swapchain, framebuffer, is_new_fetch);
 }
 
 MAGIK_API e_magik_result_types magik_extract_config_host(magik_render_manager_t manager, magik_framebuffer_container_config_host_t* container, magik_framebuffer_collection_external_t framebuffer, const char* name)

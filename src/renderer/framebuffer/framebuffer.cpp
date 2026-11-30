@@ -3,13 +3,13 @@
 namespace magik
 {
     // DCC
-    static e_magik_result_types memcpy_front_framebuffer_to_external_config_host(framebuffer_swapchain_t& framebuffer_swapchain, magik_framebuffer_collection_external* external_collection_framebuffer)
+    static e_magik_result_types memcpy_framebuffer_collection_to_external_config_host(framebuffer_collection_t* framebuffer, magik_framebuffer_collection_external* external_collection_framebuffer)
     {
         for(auto iter = external_collection_framebuffer->collection.begin(); iter != external_collection_framebuffer->collection.end(); )
         {
-            auto element = framebuffer_swapchain.front_framebuffer->collection.find(iter->first);
+            auto element = framebuffer->collection.find(iter->first);
 
-            if(element == framebuffer_swapchain.front_framebuffer->collection.end())
+            if(element == framebuffer->collection.end())
             {
                 auto buffer = iter->second;
                 magik::free_host(buffer.config_host.h_data);
@@ -21,7 +21,7 @@ namespace magik
             }
         }
 
-        for(const auto& [key, ctx_value] : framebuffer_swapchain.front_framebuffer->collection)
+        for(const auto& [key, ctx_value] : framebuffer->collection)
         {
             external_collection_framebuffer->collection.try_emplace(key); 
             auto& dcc_value = external_collection_framebuffer->collection.find(key)->second;
@@ -112,7 +112,7 @@ namespace magik
         {
             case MAGIK_FRAMEBUFFER_COLLECTION_CONFIG_HOST:
             {
-                result = memcpy_front_framebuffer_to_external_config_host(framebuffer_swapchain, external_collection_framebuffer);
+                result = memcpy_framebuffer_collection_to_external_config_host(framebuffer_swapchain.front_framebuffer, external_collection_framebuffer);
                 break;
             }
 
@@ -174,7 +174,7 @@ namespace magik
         return MAGIK_RESULT_SUCCESS;
     }
 
-    e_magik_result_types fetch_framebuffer_collection(bool is_running, e_magik_manager_display_types display_type, framebuffer_swapchain_t& framebuffer_swapchain, magik_framebuffer_collection_external_t external_collection_framebuffer, bool* is_new_fetch)
+    e_magik_result_types fetch_framebuffer_collection(bool is_running, e_magik_manager_display_types display_type, e_magik_activity_types activity_type, framebuffer_swapchain_t& framebuffer_swapchain, magik_framebuffer_collection_external_t external_collection_framebuffer, bool* is_new_fetch)
     {
         if(!external_collection_framebuffer)
         {
@@ -188,22 +188,34 @@ namespace magik
             return MAGIK_RESULT_SUCCESS;
         }
 
-        if(display_type == MAGIK_DISPLAY_HEADLESS)
+        switch(display_type)
         {
-            *is_new_fetch = false;
-            return MAGIK_RESULT_AOV_SWAPCHAIN_NOT_INITALIZED;
-        }
+            case MAGIK_DISPLAY_HEADLESS:
+            {
+                if(activity_type == MAGIK_RENDERING) { *is_new_fetch = false; return MAGIK_RESULT_SUCCESS; }
+                if(external_collection_framebuffer->config_type != MAGIK_FRAMEBUFFER_COLLECTION_CONFIG_HOST) { *is_new_fetch; return MAGIK_RESULT_AOV_HEADLESS_CONFIG_MUST_BE_HOST; }
+                return memcpy_framebuffer_collection_to_external_config_host(framebuffer_swapchain.front_framebuffer, external_collection_framebuffer);
+            }
 
-        bool is_swapped = false;
-        auto _r = try_swap_front_framebuffer(framebuffer_swapchain, &is_swapped);
-        if(!is_swapped)
-        {
-            *is_new_fetch = false;
-            return _r;
-        }
+            case MAGIK_DISPLAY_SWAPCHAIN:
+            {
+                bool is_swapped = false;
+                auto _r = try_swap_front_framebuffer(framebuffer_swapchain, &is_swapped);
+                if(!is_swapped)
+                {
+                    *is_new_fetch = false;
+                    return _r;
+                }
 
-        *is_new_fetch = true;
-        return memcpy_front_framebuffer_to_external_framebuffer(framebuffer_swapchain, external_collection_framebuffer);
+                *is_new_fetch = true;
+                return memcpy_front_framebuffer_to_external_framebuffer(framebuffer_swapchain, external_collection_framebuffer);
+            }
+
+            default:
+            {
+                return MAGIK_RESULT_UNKNOWN_ERROR;
+            }
+        }
     }
 
     e_magik_result_types extract_config_host(bool is_running, magik_framebuffer_container_config_host_t* container, magik_framebuffer_collection_external_t external_collection_framebuffer, const char* name)
@@ -384,13 +396,16 @@ namespace magik
             realloc_framebuffer(args.framebuffer_swapchain.render_framebuffer, args.x_resolution_target, args.y_resolution_target);
         }
 
-        MAGIK_ASSERT(args.framebuffer_swapchain.back_framebuffer != nullptr, "The back framebuffer collection cannot be null");
+        if(args.display_type == MAGIK_DISPLAY_SWAPCHAIN)
+        {
+            MAGIK_ASSERT(args.framebuffer_swapchain.back_framebuffer != nullptr, "The back framebuffer collection cannot be null");
 
-        realloc_framebuffer(*args.framebuffer_swapchain.back_framebuffer, args.x_resolution_target, args.y_resolution_target);
+            realloc_framebuffer(*args.framebuffer_swapchain.back_framebuffer, args.x_resolution_target, args.y_resolution_target);
 
-        memcpy_render_to_back_framebuffer(args.framebuffer_swapchain);
+            memcpy_render_to_back_framebuffer(args.framebuffer_swapchain);
 
-        swap_back_framebuffer(args.framebuffer_swapchain);
+            swap_back_framebuffer(args.framebuffer_swapchain);
+        }
 
         args.update_policy = MAGIK_FRAMEBUFFER_UPDATE_POLICY_NONE;
     }
@@ -402,8 +417,17 @@ namespace magik
         framebuffer_swapchain.back_framebuffer = &framebuffer_swapchain.framebuffer_collection[2];
     }
 
-    void release_framebuffer_swapchain(framebuffer_swapchain_t& framebuffer_swapchain)
+    void release_framebuffer_swapchain(framebuffer_swapchain_t& framebuffer_swapchain, e_magik_manager_display_types display_type)
     {
+        for(const auto& [key, value] : framebuffer_swapchain.render_framebuffer.collection)
+        {
+            check_cuda_errors(cudaFree(value.d_data));
+        }
+
+        framebuffer_swapchain.render_framebuffer.collection.clear();
+
+        if(display_type != MAGIK_DISPLAY_SWAPCHAIN) return;
+
         for(uint32_t i = 0; i < 3; i++)
         {
             for(const auto& [key, ctx_value] : framebuffer_swapchain.framebuffer_collection[i].collection)
@@ -413,12 +437,5 @@ namespace magik
 
             framebuffer_swapchain.framebuffer_collection[i].collection.clear();
         }
-
-        for(const auto& [key, value] : framebuffer_swapchain.render_framebuffer.collection)
-        {
-            check_cuda_errors(cudaFree(value.d_data));
-        }
-
-        framebuffer_swapchain.render_framebuffer.collection.clear();
     }
 }

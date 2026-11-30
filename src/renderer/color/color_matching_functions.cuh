@@ -3,6 +3,7 @@
 #include "magik.h"
 #include "internal_math.h"
 #include "cuda_host_device_utilities.h"
+#include <cmath>
 
 namespace magik
 {

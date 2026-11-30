@@ -131,11 +131,18 @@ namespace magik
 
     static MAGIK_HOST void set_activity(set_activity_t args)
     {
-        if(args.activity_args.type == MAGIK_USER_PAUSE) return;
+        using namespace std::chrono_literals;
+
+        if(args.activity_args.type == MAGIK_USER_PAUSE)
+        {
+            std::this_thread::sleep_for(std::chrono::milliseconds(100));
+            return;
+        }
         
         if(args.activity_args.x_sample == args.stage_x_sample_limit)
         {
             args.activity_args.type = MAGIK_IDLE;
+            std::this_thread::sleep_for(std::chrono::milliseconds(100));
         }
         else
         {
@@ -180,6 +187,8 @@ namespace magik
     {
         wavefront_buffer_t& wavefront_buffer;
         cudaStream_t user_stream;
+        magik_render_manager::activity_t m_activity;
+        e_magik_manager_display_types display_type;
         render_settings_t& render_settings;
         color_settings_t& color_settings;
         color_pipeline_descriptor_t& color_pipeline_descriptor;
@@ -201,6 +210,8 @@ namespace magik
             {
                 .wavefront_buffer = manager->wavefront_buffer,
                 .user_stream = static_cast<cudaStream_t>(manager->cuda_stream),
+                .m_activity = manager->activity,
+                .display_type = manager->display_type,
                 .render_settings = manager->stage.render_settings,
                 .color_settings = manager->stage.color_settings,
                 .color_pipeline_descriptor = manager->color_pipeline_descriptor,
@@ -212,6 +223,8 @@ namespace magik
 
     static MAGIK_HOST void splat_to_renderbuffer(splat_to_renderbuffer_t args)
     {
+        if(args.display_type == MAGIK_DISPLAY_HEADLESS && args.m_activity.type == MAGIK_RENDERING) return;
+
         launch_kernel_splat_to_renderbuffer_sync(args.wavefront_buffer, args.user_stream, args.render_settings, args.color_settings, args.color_pipeline_descriptor, args.x_sample, args.d_renderbuffer);
     }
 
@@ -220,6 +233,7 @@ namespace magik
         framebuffer_swapchain_t& framebuffer_swapchain;
         device_mem_arena* wavefront_buffer_arena;
         cudaStream_t user_stream;
+        e_magik_manager_display_types display_type;
 
         static MAGIK_HOST release_t create(magik_render_manager* manager)
         {
@@ -227,14 +241,15 @@ namespace magik
             {
                 manager->framebuffer_swapchain,
                 &manager->wavefront_buffer.arena,
-                static_cast<cudaStream_t>(manager->cuda_stream)
+                static_cast<cudaStream_t>(manager->cuda_stream),
+                manager->display_type
             };
         }
     };
 
     static MAGIK_HOST void release(release_t args)
     {
-        release_framebuffer_swapchain(args.framebuffer_swapchain);
+        release_framebuffer_swapchain(args.framebuffer_swapchain, args.display_type);
         release_wavefront_buffer(args.wavefront_buffer_arena, args.user_stream);
     }
 
