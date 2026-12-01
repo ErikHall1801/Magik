@@ -236,9 +236,6 @@ typedef struct magik_manager_descriptor_t
     uint32_t user_device_id;
     void* user_stream;
 
-    uint32_t cqs_n_reserved_chunk;
-    bool cqs_drop_overflow;
-
 } magik_manager_descriptor_t;
 
 /**
@@ -612,16 +609,16 @@ MAGIK_API e_magik_result_types magik_trace_geodesic(magik_trace_geodesic_contain
 */
 
 #if defined(__cplusplus) && __cplusplus >= 201103L
-    #define MAGIK_ALIGN4 alignas(4)
+    #define MAGIK_ALIGN8 alignas(8)
 #elif defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
     #include <stdalign.h>
-    #define MAGIK_ALIGN4 alignas(4)
+    #define MAGIK_ALIGN8 alignas(8)
 #elif defined(_MSC_VER)
-    #define MAGIK_ALIGN4 __declspec(align(4))
+    #define MAGIK_ALIGN8 __declspec(align(8))
 #elif defined(__GNUC__) || defined(__clang__)
-    #define MAGIK_ALIGN4 __attribute__((aligned(4)))
+    #define MAGIK_ALIGN8 __attribute__((aligned(8)))
 #else
-    #define MAGIK_ALIGN4
+    #define MAGIK_ALIGN8
 #endif 
 
 /**
@@ -889,36 +886,45 @@ typedef enum e_magik_cqs_command_types
 /**
 * @brief Command data types. 
 * 
-* @warning  Attempting to modify the embedded type will result in a compilation error. The embeeded type is used by Magik to map a 
-* specific command to its execution path. Changing the embedded type will cause issues if the change is not properly propagated 
-* throughout the API. 
+* @warning The user should not populate this struct themselves 
+* but instead utilize the provided make_command_header() function.
+* The header contains information Magik needs to generate when 
+* the push function is called. Setting the global_sequence_slot
+* or handle manually will result in problems. 
 */
 
-typedef struct MAGIK_ALIGN4 magik_command_header_t
+typedef struct MAGIK_ALIGN8 magik_command_header_t
 {
     uint32_t type;
     uint32_t size; // Size of the whole struct, including the header
+    uint32_t global_sequence_slot;
+    uint64_t handle; 
 } magik_command_header_t;
+
+/**
+* @brief Generates a correct command header 
+*/
+MAGIK_API magik_command_header_t magik_make_command_header(uint32_t type, uint32_t size);
 
 // ##################################
 // ### 1000-1999 Basic operations ###
 // ##################################
-typedef struct MAGIK_ALIGN4 magik_command_set_state_render_t
+typedef struct MAGIK_ALIGN8 magik_command_set_state_render_t
 {
     magik_command_header_t header; // MAGIK_COMMAND_SET_STATE_RENDER;
 } magik_command_set_state_render_t;
 
-typedef struct MAGIK_ALIGN4 magik_command_set_state_pause_t
+typedef struct MAGIK_ALIGN8 magik_command_set_state_pause_t
 {
     magik_command_header_t header; // MAGIK_COMMAND_SET_STATE_PAUSE;
 } magik_command_set_state_pause_t;
 
-typedef struct MAGIK_ALIGN4 magik_command_clear_render_buffer_t
+typedef struct MAGIK_ALIGN8 magik_command_clear_render_buffer_t
 {
     magik_command_header_t header; // MAGIK_COMMAND_CLEAR_RENDER_BUFFER;
 } magik_command_clear_render_buffer_t;
 
-typedef struct MAGIK_ALIGN4 magik_command_add_aov_t
+typedef struct MAGIK_ALIGN8 magik_command_add_aov_t
 {
     magik_command_header_t header; // MAGIK_COMMAND_ADD_AOV;
     uint32_t length_of_name;
@@ -926,7 +932,7 @@ typedef struct MAGIK_ALIGN4 magik_command_add_aov_t
     uint32_t channels;
 } magik_command_add_aov_t;
 
-typedef struct MAGIK_ALIGN4 magik_command_remove_aov_t
+typedef struct MAGIK_ALIGN8 magik_command_remove_aov_t
 {
     magik_command_header_t header; // MAGIK_COMMAND_REMOVE_AOV;
     uint32_t length_of_name;
@@ -938,7 +944,7 @@ typedef struct MAGIK_ALIGN4 magik_command_remove_aov_t
 // ################################
 // ### 2000-2999 Built-in tests ###
 // ################################
-typedef struct MAGIK_ALIGN4 magik_command_printf_t
+typedef struct MAGIK_ALIGN8 magik_command_printf_t
 {
     magik_command_header_t header; // MAGIK_COMMAND_PRINTF;
     uint32_t length_of_text;
@@ -950,40 +956,40 @@ typedef struct MAGIK_ALIGN4 magik_command_printf_t
 // ############################
 // ### 4000-4999 Relativity ###
 // ############################
-typedef struct MAGIK_ALIGN4 magik_command_set_metric_minkowski_t
+typedef struct MAGIK_ALIGN8 magik_command_set_metric_minkowski_t
 {
     magik_command_header_t header; // MAGIK_COMMAND_SET_METRIC_MINKOWSKI;
 } magik_command_set_metric_minkowski_t;
 
-typedef struct MAGIK_ALIGN4 magik_command_set_metric_schwarzschild_t
+typedef struct MAGIK_ALIGN8 magik_command_set_metric_schwarzschild_t
 {
     magik_command_header_t header; // MAGIK_COMMAND_SET_METRIC_SCHWARZSCHILD;
 } magik_command_set_metric_schwarzschild_t;
 
-typedef struct MAGIK_ALIGN4 magik_command_set_metric_kerr_t
+typedef struct MAGIK_ALIGN8 magik_command_set_metric_kerr_t
 {
     magik_command_header_t header; // MAGIK_COMMAND_SET_METRIC_KERR;
 } magik_command_set_metric_kerr_t;
 
-typedef struct MAGIK_ALIGN4 magik_command_set_absolute_error_tolerance_t
+typedef struct MAGIK_ALIGN8 magik_command_set_absolute_error_tolerance_t
 {
     magik_command_header_t header; // MAGIK_COMMAND_SET_ABSOLUTE_ERROR_TOLERANCE;
     float absolute_error_tolerance; // 1e-3f
 } magik_command_set_absolute_error_tolerance_t;
 
-typedef struct MAGIK_ALIGN4 magik_command_set_relative_error_tolerance_t
+typedef struct MAGIK_ALIGN8 magik_command_set_relative_error_tolerance_t
 {
     magik_command_header_t header; // MAGIK_COMMAND_SET_RELATIVE_ERROR_TOLERANCE;
     float relative_error_tolerance; // 1e-10f
 } magik_command_set_relative_error_tolerance_t;
 
-typedef struct MAGIK_ALIGN4 magik_command_set_max_substeps_t
+typedef struct MAGIK_ALIGN8 magik_command_set_max_substeps_t
 {
     magik_command_header_t header; // MAGIK_COMMAND_SET_MAX_SUBSTEPS;
     uint32_t max_substeps; // 56
 } magik_command_set_max_substeps_t;
 
-typedef struct MAGIK_ALIGN4 magik_command_set_observer_local_proper_velocity_t
+typedef struct MAGIK_ALIGN8 magik_command_set_observer_local_proper_velocity_t
 {
     magik_command_header_t header; // MAGIK_COMMAND_SET_OBSERVER_LOCAL_PROPER_VELOCITY;
     float velocity_x;
@@ -991,37 +997,37 @@ typedef struct MAGIK_ALIGN4 magik_command_set_observer_local_proper_velocity_t
     float velocity_z;
 } magik_command_set_observer_local_proper_velocity_t;
 
-typedef struct MAGIK_ALIGN4 magik_command_set_celestial_sphere_radius_t
+typedef struct MAGIK_ALIGN8 magik_command_set_celestial_sphere_radius_t
 {
     magik_command_header_t header; // MAGIK_COMMAND_SET_CELESTIAL_SPHERE_RADIUS;
     float celestial_sphere_radius;
 } magik_command_set_celestial_sphere_radius_t;
 
-typedef struct MAGIK_ALIGN4 magik_command_set_schwarzschild_event_horizon_scalar_t
+typedef struct MAGIK_ALIGN8 magik_command_set_schwarzschild_event_horizon_scalar_t
 {
     magik_command_header_t header; // MAGIK_COMMAND_SET_SCHWARZSCHILD_EVENT_HORIZON_SCALAR;
     float scalar;
 } magik_command_set_schwarzschild_event_horizon_scalar_t;
 
-typedef struct MAGIK_ALIGN4 magik_command_set_schwarzschild_mass_parameter_t
+typedef struct MAGIK_ALIGN8 magik_command_set_schwarzschild_mass_parameter_t
 {
     magik_command_header_t header; // MAGIK_COMMAND_SET_SCHWARZSCHILD_MASS_PARAMETER;
     float mass_parameter; // 6.7329546075E26f
 } magik_command_set_schwarzschild_mass_parameter_t;
 
-typedef struct MAGIK_ALIGN4 magik_command_set_kerr_event_horizon_scalar_t
+typedef struct MAGIK_ALIGN8 magik_command_set_kerr_event_horizon_scalar_t
 {
     magik_command_header_t header; // MAGIK_COMMAND_SET_KERR_EVENT_HORIZON_SCALAR;
     float scalar;
 } magik_command_set_kerr_event_horizon_scalar_t;
 
-typedef struct MAGIK_ALIGN4 magik_command_set_kerr_mass_parameter_t
+typedef struct MAGIK_ALIGN8 magik_command_set_kerr_mass_parameter_t
 {
     magik_command_header_t header; // MAGIK_COMMAND_SET_KERR_MASS_PARAMETER;
     float mass_parameter; // 6.7329546075E26f
 } magik_command_set_kerr_mass_parameter_t;
 
-typedef struct MAGIK_ALIGN4 magik_command_set_kerr_dimensionless_spin_parameter_t
+typedef struct MAGIK_ALIGN8 magik_command_set_kerr_dimensionless_spin_parameter_t
 {
     magik_command_header_t header; // MAGIK_COMMAND_SET_KERR_DIMENSIONLESS_SPIN_PARAMETER;
     float dimensionless_spin_parameter; // 0.999f
@@ -1032,13 +1038,13 @@ typedef struct MAGIK_ALIGN4 magik_command_set_kerr_dimensionless_spin_parameter_
 // ########################
 // ### 5000-5999 Camera ###
 // ########################
-typedef struct MAGIK_ALIGN4 magik_command_set_active_camera_t
+typedef struct MAGIK_ALIGN8 magik_command_set_active_camera_t
 {
     magik_command_header_t header; // MAGIK_COMMAND_SET_ACTIVE_CAMERA;
     uint32_t id = 0;
 } magik_command_set_active_camera_t;
 
-typedef struct MAGIK_ALIGN4 magik_command_set_camera_position_t
+typedef struct MAGIK_ALIGN8 magik_command_set_camera_position_t
 {
     magik_command_header_t header; // MAGIK_COMMAND_SET_CAMERA_POSITION;
     uint32_t id = 0;
@@ -1047,7 +1053,7 @@ typedef struct MAGIK_ALIGN4 magik_command_set_camera_position_t
     float position_z = 0.0f;
 } magik_command_set_camera_position_t;
 
-typedef struct MAGIK_ALIGN4 magik_command_set_camera_orientation_t
+typedef struct MAGIK_ALIGN8 magik_command_set_camera_orientation_t
 {
     magik_command_header_t header; // MAGIK_COMMAND_SET_CAMERA_ORIENTATION;
     uint32_t id = 0;
@@ -1056,7 +1062,7 @@ typedef struct MAGIK_ALIGN4 magik_command_set_camera_orientation_t
     float rotation_z = 0.0f;
 } magik_command_set_camera_orientation_t;
 
-typedef struct MAGIK_ALIGN4 magik_command_set_camera_resolution_t
+typedef struct MAGIK_ALIGN8 magik_command_set_camera_resolution_t
 {
     magik_command_header_t header; // MAGIK_COMMAND_SET_CAMERA_RESOLUTION;
     uint32_t x_resolution = 2;
@@ -1068,115 +1074,115 @@ typedef struct MAGIK_ALIGN4 magik_command_set_camera_resolution_t
 // #######################
 // ### 6000-6999 Color ###
 // #######################
-typedef struct MAGIK_ALIGN4 magik_command_set_n_intrinsic_spectral_irradiance_bin_t
+typedef struct MAGIK_ALIGN8 magik_command_set_n_intrinsic_spectral_irradiance_bin_t
 {
     magik_command_header_t header; // MAGIK_COMMAND_SET_N_INTRINSIC_SPECTRAL_IRRADIANCE_BIN;
     uint32_t n_isi_bin; // 24
 } magik_command_set_n_intrinsic_spectral_irradiance_bin_t;
 
-typedef struct MAGIK_ALIGN4 magik_command_set_sample_domain_maximum_wavelength_nm_t
+typedef struct MAGIK_ALIGN8 magik_command_set_sample_domain_maximum_wavelength_nm_t
 {
     magik_command_header_t header; // MAGIK_COMMAND_SET_SAMPLE_DOMAIN_MAXIMUM_WAVELENGTH_NM;
     float maximum_wavelength_nm; // 830.0f
 } magik_command_set_sample_domain_maximum_wavelength_nm_t;
 
-typedef struct MAGIK_ALIGN4 magik_command_set_sample_domain_minimum_wavelength_nm_t
+typedef struct MAGIK_ALIGN8 magik_command_set_sample_domain_minimum_wavelength_nm_t
 {
     magik_command_header_t header; // MAGIK_COMMAND_SET_SAMPLE_DOMAIN_MINIMUM_WAVELENGTH_NM;
     float minimum_wavelength_nm; // 380.0f
 } magik_command_set_sample_domain_minimum_wavelength_nm_t;
 
-typedef struct MAGIK_ALIGN4 magik_command_set_redistribution_standard_deviation_nm_t
+typedef struct MAGIK_ALIGN8 magik_command_set_redistribution_standard_deviation_nm_t
 {
     magik_command_header_t header; // MAGIK_COMMAND_SET_REDISTRIBUTION_STANDARD_DEVIATION_NM;
     float standard_deviation_nm; // 10.0f
 } magik_command_set_redistribution_standard_deviation_nm_t;
 
-typedef struct MAGIK_ALIGN4 magik_command_set_color_matching_function_t
+typedef struct MAGIK_ALIGN8 magik_command_set_color_matching_function_t
 {
     magik_command_header_t header; // MAGIK_COMMAND_SET_COLOR_MATCHING_FUNCTION;
     e_magik_color_matching_function_types cmf_type; // CIE 1931
 } magik_command_set_color_matching_function_t;
 
-typedef struct MAGIK_ALIGN4 magik_command_set_scene_colorspace_t
+typedef struct MAGIK_ALIGN8 magik_command_set_scene_colorspace_t
 {
     magik_command_header_t header; // MAGIK_COMMAND_SET_SCENE_COLORSPACE;
     e_magik_scene_colorspace_types scene_colorspace;
 } magik_command_set_scene_colorspace_t;
 
-typedef struct MAGIK_ALIGN4 magik_command_set_view_transform_t
+typedef struct MAGIK_ALIGN8 magik_command_set_view_transform_t
 {
     magik_command_header_t header; // MAGIK_COMMAND_SET_VIEW_TRANSFORM;
     e_magik_view_transform_types view_transform;
 } magik_command_set_view_transform_t;
 
-typedef struct MAGIK_ALIGN4 magik_command_set_display_colorspace_t
+typedef struct MAGIK_ALIGN8 magik_command_set_display_colorspace_t
 {
     magik_command_header_t header; // MAGIK_COMMAND_SET_DISPLAY_COLORSPACE;
     e_magik_display_colorspace_types display_colorspace;
 } magik_command_set_display_colorspace_t;
 
-typedef struct MAGIK_ALIGN4 magik_command_set_output_format_t
+typedef struct MAGIK_ALIGN8 magik_command_set_output_format_t
 {
     magik_command_header_t header; // MAGIK_COMMAND_SET_OUTPUT_FORMAT;
     e_magik_output_format_types output_format;
 } magik_command_set_output_format_t;
 
-typedef struct MAGIK_ALIGN4 magik_command_set_white_balance_white_point_t
+typedef struct MAGIK_ALIGN8 magik_command_set_white_balance_white_point_t
 {
     magik_command_header_t header; // MAGIK_COMMAND_SET_WHITE_BALANCE_WHITE_POINT;
     float white_point_kelvin;
 } magik_command_set_white_balance_white_point_t;
 
-typedef struct MAGIK_ALIGN4 magik_command_set_white_balance_tint_t
+typedef struct MAGIK_ALIGN8 magik_command_set_white_balance_tint_t
 {
     magik_command_header_t header; // MAGIK_COMMAND_SET_WHITE_BALANCE_TINT;
     float tint;
 } magik_command_set_white_balance_tint_t;
 
-typedef struct MAGIK_ALIGN4 magik_command_set_view_transform_reinhard_extended_white_luminance_t
+typedef struct MAGIK_ALIGN8 magik_command_set_view_transform_reinhard_extended_white_luminance_t
 {
     magik_command_header_t header; // MAGIK_COMMAND_SET_VIEW_TRANSFORM_REINHARD_EXTENDED_WHITE_LUMINANCE;
     float white_luminance;
 } magik_command_set_view_transform_reinhard_extended_white_luminance_t;
 
-typedef struct MAGIK_ALIGN4 magik_command_set_view_transform_khronos_pbr_neutral_start_compression_t
+typedef struct MAGIK_ALIGN8 magik_command_set_view_transform_khronos_pbr_neutral_start_compression_t
 {
     magik_command_header_t header; // MAGIK_COMMAND_SET_VIEW_TRANSFORM_KHRONOS_PBR_NEUTRAL_START_COMPRESSION;
     float start_compression;
 } magik_command_set_view_transform_khronos_pbr_neutral_start_compression_t;
 
-typedef struct MAGIK_ALIGN4 magik_command_set_view_transform_khronos_pbr_neutral_desaturation_t
+typedef struct MAGIK_ALIGN8 magik_command_set_view_transform_khronos_pbr_neutral_desaturation_t
 {
     magik_command_header_t header; // MAGIK_COMMAND_SET_VIEW_TRANSFORM_KHRONOS_PBR_NEUTRAL_DESATURATION;
     float desaturation;
 } magik_command_set_view_transform_khronos_pbr_neutral_desaturation_t;
 
-typedef struct MAGIK_ALIGN4 magik_command_set_view_transform_gt7_mode_t
+typedef struct MAGIK_ALIGN8 magik_command_set_view_transform_gt7_mode_t
 {
     magik_command_header_t header; // MAGIK_COMMAND_SET_VIEW_TRANSFORM_GT7_MODE;
     e_magik_gran_turismo_7_mode_types mode;
 } magik_command_set_view_transform_gt7_mode_t;
 
-typedef struct MAGIK_ALIGN4 magik_command_set_view_transform_gt7_sdr_paper_white_balance_t
+typedef struct MAGIK_ALIGN8 magik_command_set_view_transform_gt7_sdr_paper_white_balance_t
 {
     magik_command_header_t header; // MAGIK_COMMAND_SET_VIEW_TRANSFORM_GT7_SDR_PAPER_WHITE_BALANCE;
     float sdr_paper_white_balance;
 } magik_command_set_view_transform_gt7_sdr_paper_white_balance_t;
 
-typedef struct MAGIK_ALIGN4 magik_command_set_view_transform_gt7_reference_luminance_t
+typedef struct MAGIK_ALIGN8 magik_command_set_view_transform_gt7_reference_luminance_t
 {
     magik_command_header_t header; // MAGIK_COMMAND_SET_VIEW_TRANSFORM_GT7_REFERENCE_LUMINANCE;
     float reference_luminance;
 } magik_command_set_view_transform_gt7_reference_luminance_t;
 
-typedef struct MAGIK_ALIGN4 magik_command_set_view_transform_gt7_jzazbz_exponent_scale_factor_t
+typedef struct MAGIK_ALIGN8 magik_command_set_view_transform_gt7_jzazbz_exponent_scale_factor_t
 {
     magik_command_header_t header; // MAGIK_COMMAND_SET_VIEW_TRANSFORM_GT7_JZAZBZ_EXPONENT_SCALE_FACTOR;
     float jzazbz_exponent_scale_factor;
 } magik_command_set_view_transform_gt7_jzazbz_exponent_scale_factor_t;
 
-typedef struct MAGIK_ALIGN4 magik_command_set_view_transform_agx_look_t
+typedef struct MAGIK_ALIGN8 magik_command_set_view_transform_agx_look_t
 {
     magik_command_header_t header; // MAGIK_COMMAND_SET_VIEW_TRANSFORM_AGX_LOOK;
     e_magik_agx_look_types look;
@@ -1187,19 +1193,19 @@ typedef struct MAGIK_ALIGN4 magik_command_set_view_transform_agx_look_t
 // ########################
 // ### 7000-7999 Render ###
 // ########################
-typedef struct MAGIK_ALIGN4 magik_command_set_n_sample_limit_t
+typedef struct MAGIK_ALIGN8 magik_command_set_n_sample_limit_t
 {
     magik_command_header_t header; // MAGIK_COMMAND_SET_N_SAMPLE_LIMIT;
     uint32_t n_sample_limit;
 } magik_command_set_n_sample_limit_t;
 
-typedef struct MAGIK_ALIGN4 magik_command_set_n_geodesic_step_limit_t
+typedef struct MAGIK_ALIGN8 magik_command_set_n_geodesic_step_limit_t
 {
     magik_command_header_t header; // MAGIK_COMMAND_SET_N_GEODESIC_STEP_LIMIT;
     uint32_t n_geodesic_step_limit;
 } magik_command_set_n_geodesic_step_limit_t;
 
-typedef struct MAGIK_ALIGN4 magik_command_set_n_reflected_limit_t
+typedef struct MAGIK_ALIGN8 magik_command_set_n_reflected_limit_t
 {
     magik_command_header_t header; // MAGIK_COMMAND_SET_N_REFLECTED_LIMIT;
     uint32_t n_reflected_limit;

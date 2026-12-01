@@ -556,10 +556,9 @@ namespace magik
         return nullptr;
     }
 
-    // As is this. 
-    e_magik_result_types push_command(command_buffer_t* front_command_buffer, uint32_t n_reserved_chunk, bool drop_overflows, const void* command)
+    e_magik_result_types push_command(command_buffer_t* command_buffer, const void* command)
     {
-        if(!front_command_buffer || !command) return MAGIK_RESULT_INVALID_POINTER;
+        if(!command_buffer || !command) return MAGIK_RESULT_INVALID_POINTER;
 
         if(reinterpret_cast<uintptr_t>(command) % alignof(uint32_t) != 0) return MAGIK_RESULT_PACKED_COMMAND_NOT_ALLIGNED;
 
@@ -570,59 +569,82 @@ namespace magik
         if(!element) return MAGIK_RESULT_INVALID_COMMAND;
         if(element->size != header.size) return MAGIK_RESULT_COMMAND_SIZE_MISMATCH;
 
-        size_t occupancy = size_t(front_command_buffer->n_occupied_chunk) * sizeof(uint32_t);
-        size_t capacity = size_t(n_reserved_chunk) * sizeof(uint32_t);
+        const uint32_t* head = static_cast<const uint32_t*>(command);
+        size_t start = command_buffer->buffer.size();
 
-        if(occupancy + header.size > capacity) return drop_overflows ? MAGIK_RESULT_SUCCESS : MAGIK_RESULT_COMMAND_BUFFER_OVERFLOW;
+        command_buffer->buffer.insert(command_buffer->buffer.end(), head, head + header.size / sizeof(uint32_t));
 
-        uint32_t* head = front_command_buffer->data.get() + front_command_buffer->n_occupied_chunk;
-        memcpy(head, command, header.size);
-        front_command_buffer->n_occupied_chunk += header.size / sizeof(uint32_t);
+        header.global_sequence_slot = command_buffer->n_pushed_command;
+        header.handle = 0;
+        memcpy(command_buffer->buffer.data() + start, &header, sizeof(magik_command_header_t));
 
+        command_buffer->n_pushed_command++;
         return MAGIK_RESULT_SUCCESS;
     }
 
-    bool dispatch_command_buffer(command_swapchain_t& swpc)
+    bool try_dispatch_command_buffer(command_double_buffer_t& double_buffer)
     {
-        if(!swpc.is_swap_ready.load(std::memory_order_acquire)) return false;
-        swpc.front.swap(swpc.back);
-        swpc.is_swap_ready.store(false, std::memory_order_release);
+        if(!double_buffer.is_swap_ready.load(std::memory_order_acquire)) return false;
+        std::swap(double_buffer.read, double_buffer.write);
+        double_buffer.is_swap_ready.store(false, std::memory_order_release);
+        return true;
+    }
+
+    bool extract_command_element(command_buffer_t* command_buffer, command_element_t& cmd, e_magik_result_types& result, size_t& playhead, size_t& command_offset)
+    {
+        size_t command_buffer_occupancy = (size_t)(command_buffer->buffer.size());
+
+        if((command_buffer_occupancy - playhead) < sizeof(magik_command_header_t) / sizeof(uint32_t)) { result = MAGIK_RESULT_SUCCESS; return false; }
+
+        magik_command_header_t header;
+        memcpy(&header, command_buffer->buffer.data() + playhead, sizeof(magik_command_header_t));
+        size_t command_chunks = header.size / sizeof(uint32_t);
+
+        if(command_chunks == 0 || command_chunks > (command_buffer_occupancy - playhead)) { result = MAGIK_RESULT_OUT_OF_BOUNDS_COMMAND_BUFFER_READ; return false; }
+
+        const command_element_t* entry = find_command(header.type);
+        
+        if(!entry) 
+        { 
+            result = MAGIK_RESULT_INVALID_COMMAND; 
+            command_offset = playhead;
+            playhead += command_chunks;
+            return true;
+        }
+    
+        cmd = *entry;
+        command_offset = playhead;
+        playhead += command_chunks;
+        result = MAGIK_RESULT_SUCCESS;
+        
         return true;
     }
 
     static void consume_command_buffer(command_context_t ctx, command_buffer_t* command_buffer)
     {
-        command_result_t result;
+        e_magik_result_types extract_result;
+        command_result_t apply_result; 
+        command_element_t cmd_element;
 
-        size_t command_buffer_occupancy = (size_t)(command_buffer->n_occupied_chunk);
-        uint32_t* playhead = command_buffer->data.get();
-        size_t playhead_offset = 0;
+        size_t playhead = 0;
+        size_t command_offset = 0;
 
-        while(command_buffer_occupancy > playhead_offset)
+        while(extract_command_element(command_buffer, cmd_element, extract_result, playhead, command_offset))
         {
-            if((command_buffer_occupancy - playhead_offset) < sizeof(magik_command_header_t) / sizeof(uint32_t)) { result.error = MAGIK_RESULT_OUT_OF_BOUNDS_COMMAND_BUFFER_READ; break; }
+            // Propagate the error, though in practice what we will do is, potentially, make it so they are automatically pushed as warnings / errors, since this is the Magik side consume function. 
 
-            magik_command_header_t header;
-            memcpy(&header, playhead + playhead_offset, sizeof(magik_command_header_t));
-            size_t command_chunks = header.size / sizeof(uint32_t);
-            if(command_chunks == 0 || command_chunks > (command_buffer_occupancy - playhead_offset)) { result.error = MAGIK_RESULT_OUT_OF_BOUNDS_COMMAND_BUFFER_READ; break; }
-
-            const command_element_t* entry = find_command(header.type);
-
-            if(entry)
+            if(!extract_result)
             {
-                command_result_t r = entry->apply(ctx, playhead + playhead_offset);
+                apply_result = cmd_element.apply(ctx, command_buffer->buffer.data() + command_offset);
             }
-
-            playhead_offset += command_chunks;
         }
 
-        command_buffer->n_occupied_chunk = 0;
+        command_buffer->buffer.clear();
     }
 
-    void consume_back_command_buffer(command_context_t ctx)
+    void consume_forward_command_buffer(command_context_t ctx)
     {
-        consume_command_buffer(ctx, ctx.command_swapchain.back.get());
-        ctx.command_swapchain.is_swap_ready.store(true, std::memory_order_release);
+        consume_command_buffer(ctx, ctx.command_streams.forward.read);
+        ctx.command_streams.forward.is_swap_ready.store(true, std::memory_order_release);
     }
 }

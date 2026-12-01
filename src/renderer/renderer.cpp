@@ -48,7 +48,7 @@ namespace magik
     {
         e_magik_manager_status_types& mgr_status;
         e_magik_result_types& mgr_status_reason;
-        command_swapchain_t& mgr_command_swpachain;
+        command_streams_t& mgr_command_streams;
         framebuffer_swapchain_t& mgr_framebuffer_swapchain;
         stage_t& mgr_stage;
         e_magik_framebuffer_update_policy_types& framebuffer_update_policy;
@@ -58,15 +58,15 @@ namespace magik
 
         static MAGIK_HOST process_command_buffers_t create(magik_render_manager* manager)
         {
-            process_command_buffers_t result{manager->status.type, manager->status.reason, manager->command_swpachain, manager->framebuffer_swapchain, manager->stage, manager->pending.framebuffer, manager->pending.wavefront, manager->pending.color_pipeline, manager->activity};
+            process_command_buffers_t result{manager->status.type, manager->status.reason, manager->command_streams, manager->framebuffer_swapchain, manager->stage, manager->pending.framebuffer, manager->pending.wavefront, manager->pending.color_pipeline, manager->activity};
             return result;
         }
     };
 
     static MAGIK_HOST void process_command_buffers(process_command_buffers_t args)
     {
-        command_context_t ctx{args.framebuffer_update_policy, args.wavefront_update_policy, args.color_pipeline_update_policy, args.mgr_status, args.mgr_status_reason, args.mgr_command_swpachain, args.mgr_framebuffer_swapchain, args.mgr_stage, args.mgr_activity.type};
-        consume_back_command_buffer(ctx);
+        command_context_t ctx{args.framebuffer_update_policy, args.wavefront_update_policy, args.color_pipeline_update_policy, args.mgr_status, args.mgr_status_reason, args.mgr_command_streams, args.mgr_framebuffer_swapchain, args.mgr_stage, args.mgr_activity.type};
+        consume_forward_command_buffer(ctx);
     }
 
     struct apply_update_policy_t

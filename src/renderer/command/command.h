@@ -13,23 +13,28 @@
 #include <type_traits>
 #include <atomic>
 #include <memory>
+#include <vector>
 
 namespace magik
 {
     struct command_buffer_t
     {
-        uint32_t n_occupied_chunk = 0;
-        std::unique_ptr<uint32_t[]> data;
+        uint32_t n_pushed_command;
+        std::vector<uint32_t> buffer;
     };
 
-    struct command_swapchain_t
+    struct command_double_buffer_t
     {
-        std::atomic<bool> is_swap_ready = false;
-        uint32_t n_reserved_chunk = 0;
-        bool drop_overflows = false;
+        std::atomic<bool> is_swap_ready;
+        command_buffer_t command_buffer_collection[2];
+        command_buffer_t* read = nullptr;
+        command_buffer_t* write = nullptr;
+    };
 
-        std::unique_ptr<command_buffer_t> front;
-        std::unique_ptr<command_buffer_t> back;
+    struct command_streams_t
+    {
+        command_double_buffer_t forward; // DCC to Magik
+        command_double_buffer_t backward; // Magik to DCC
     };
 
     struct command_context_t
@@ -40,7 +45,7 @@ namespace magik
 
         e_magik_manager_status_types& status;
         e_magik_result_types& status_reason;
-        command_swapchain_t& command_swapchain;
+        command_streams_t& command_streams;
         framebuffer_swapchain_t& framebuffer_swapchain;
         stage_t& stage;
 
@@ -58,11 +63,11 @@ namespace magik
         uint32_t id;
         uint32_t size;
         command_result_t (*apply)(command_context_t, const void*);
-    };
+    }; 
 
-    e_magik_result_types push_command(command_buffer_t* front_command_buffer, uint32_t n_reserved_chunk, bool drop_overflows, const void* command);
+    e_magik_result_types push_command(command_buffer_t* command_buffer, const void* command);
 
-    bool dispatch_command_buffer(command_swapchain_t& swpc);
+    bool try_dispatch_command_buffer(command_double_buffer_t& double_buffer);
 
-    void consume_back_command_buffer(command_context_t ctx);
+    void consume_forward_command_buffer(command_context_t ctx);
 }

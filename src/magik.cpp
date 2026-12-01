@@ -101,14 +101,13 @@ MAGIK_API e_magik_result_types magik_render_manager_create(magik_render_manager_
         magik::create_cuda_stream(&new_manager->cuda_stream);
     }
 
-    new_manager->command_swpachain.n_reserved_chunk = descriptor.cqs_n_reserved_chunk;
-    new_manager->command_swpachain.drop_overflows = descriptor.cqs_drop_overflow;
+    new_manager->command_streams.forward.is_swap_ready = false;
+    new_manager->command_streams.forward.read = &new_manager->command_streams.forward.command_buffer_collection[0];
+    new_manager->command_streams.forward.write = &new_manager->command_streams.forward.command_buffer_collection[1];
 
-    new_manager->command_swpachain.front = std::make_unique<magik::command_buffer_t>();
-    new_manager->command_swpachain.back = std::make_unique<magik::command_buffer_t>();
-
-    new_manager->command_swpachain.front->data = std::make_unique<uint32_t[]>(descriptor.cqs_n_reserved_chunk);
-    new_manager->command_swpachain.back->data = std::make_unique<uint32_t[]>(descriptor.cqs_n_reserved_chunk);
+    new_manager->command_streams.backward.is_swap_ready = false;
+    new_manager->command_streams.backward.read = &new_manager->command_streams.backward.command_buffer_collection[0];
+    new_manager->command_streams.backward.write = &new_manager->command_streams.backward.command_buffer_collection[1];
 
     new_manager->worker_thread = std::thread(magik::run, new_manager);
 
@@ -192,13 +191,18 @@ MAGIK_API e_magik_result_types magik_trace_geodesic(magik_trace_geodesic_contain
 * [SECTION] Command Queue System
 */
 
+MAGIK_API magik_command_header_t magik_make_command_header(uint32_t type, uint32_t size)
+{
+    return {type, size, 0, 0};
+}
+
 MAGIK_API e_magik_result_types magik_cqs_push_command(magik_render_manager_t manager, const void* command)
 {
-    return magik::push_command(manager->command_swpachain.front.get(), manager->command_swpachain.n_reserved_chunk, manager->command_swpachain.drop_overflows, command);
+    return magik::push_command(manager->command_streams.forward.write, command);
 }
 
 MAGIK_API e_magik_result_types magik_cqs_dispatch_command_buffer(magik_render_manager_t manager, bool* is_dispatched)
 {
-    *is_dispatched = magik::dispatch_command_buffer(manager->command_swpachain);
+    *is_dispatched = magik::try_dispatch_command_buffer(manager->command_streams.forward);
     return MAGIK_RESULT_SUCCESS;
 }

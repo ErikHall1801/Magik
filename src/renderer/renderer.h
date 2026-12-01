@@ -29,7 +29,7 @@ struct magik_render_manager
     uint32_t cuda_device = 0;
 
     // DCC <-> worker
-    magik::command_swapchain_t command_swpachain;
+    magik::command_streams_t command_streams;
     magik::framebuffer_swapchain_t framebuffer_swapchain;
     e_magik_manager_display_types display_type;
 
