@@ -69,5 +69,7 @@ namespace magik
 
     bool try_dispatch_command_buffer(command_double_buffer_t& double_buffer);
 
+    bool extract_command_element(command_buffer_t* command_buffer, command_element_t& cmd, size_t& playhead, size_t& command_offset);
+
     void consume_forward_command_buffer(command_context_t ctx);
 }

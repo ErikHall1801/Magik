@@ -682,9 +682,7 @@ typedef enum e_magik_cqs_command_types
     /**
     * @brief Sets the global spacetime metric
     */
-    MAGIK_COMMAND_SET_METRIC_MINKOWSKI = 4000,
-    MAGIK_COMMAND_SET_METRIC_SCHWARZSCHILD = 4001,
-    MAGIK_COMMAND_SET_METRIC_KERR = 4002,
+    MAGIK_COMMAND_SET_METRIC = 4000,
 
     /**
     * @brief Sets the integrators tolerances and 
@@ -928,7 +926,7 @@ typedef struct MAGIK_ALIGN8 magik_command_add_aov_t
 {
     magik_command_header_t header; // MAGIK_COMMAND_ADD_AOV;
     uint32_t length_of_name;
-    char name[512];
+    char name[200];
     uint32_t channels;
 } magik_command_add_aov_t;
 
@@ -936,10 +934,8 @@ typedef struct MAGIK_ALIGN8 magik_command_remove_aov_t
 {
     magik_command_header_t header; // MAGIK_COMMAND_REMOVE_AOV;
     uint32_t length_of_name;
-    char name[512];
+    char name[200];
 } magik_command_remove_aov_t;
-
-
 
 // ################################
 // ### 2000-2999 Built-in tests ###
@@ -948,28 +944,17 @@ typedef struct MAGIK_ALIGN8 magik_command_printf_t
 {
     magik_command_header_t header; // MAGIK_COMMAND_PRINTF;
     uint32_t length_of_text;
-    char text[512];
+    char text[200];
 } magik_command_printf_t;
-
-
 
 // ############################
 // ### 4000-4999 Relativity ###
 // ############################
-typedef struct MAGIK_ALIGN8 magik_command_set_metric_minkowski_t
+typedef struct MAGIK_ALIGN8 magik_command_set_metric_t
 {
-    magik_command_header_t header; // MAGIK_COMMAND_SET_METRIC_MINKOWSKI;
-} magik_command_set_metric_minkowski_t;
-
-typedef struct MAGIK_ALIGN8 magik_command_set_metric_schwarzschild_t
-{
-    magik_command_header_t header; // MAGIK_COMMAND_SET_METRIC_SCHWARZSCHILD;
-} magik_command_set_metric_schwarzschild_t;
-
-typedef struct MAGIK_ALIGN8 magik_command_set_metric_kerr_t
-{
-    magik_command_header_t header; // MAGIK_COMMAND_SET_METRIC_KERR;
-} magik_command_set_metric_kerr_t;
+    magik_command_header_t header; // MAGIK_COMMAND_SET_METRIC;
+    e_magik_spacetime_metric_types metric_type;
+} magik_command_set_metric_t;
 
 typedef struct MAGIK_ALIGN8 magik_command_set_absolute_error_tolerance_t
 {
@@ -1033,8 +1018,6 @@ typedef struct MAGIK_ALIGN8 magik_command_set_kerr_dimensionless_spin_parameter_
     float dimensionless_spin_parameter; // 0.999f
 } magik_command_set_kerr_dimensionless_spin_parameter_t;
 
-
-
 // ########################
 // ### 5000-5999 Camera ###
 // ########################
@@ -1068,8 +1051,6 @@ typedef struct MAGIK_ALIGN8 magik_command_set_camera_resolution_t
     uint32_t x_resolution = 2;
     uint32_t y_resolution = 2;
 } magik_command_set_camera_resolution_t;
-
-
 
 // #######################
 // ### 6000-6999 Color ###
@@ -1188,8 +1169,6 @@ typedef struct MAGIK_ALIGN8 magik_command_set_view_transform_agx_look_t
     e_magik_agx_look_types look;
 } magik_command_set_view_transform_agx_look_t;
 
-
-
 // ########################
 // ### 7000-7999 Render ###
 // ########################
@@ -1211,7 +1190,93 @@ typedef struct MAGIK_ALIGN8 magik_command_set_n_reflected_limit_t
     uint32_t n_reflected_limit;
 } magik_command_set_n_reflected_limit_t;
 
+/**
+* @brief  
+*/
+typedef struct magik_cqs_command_union_t
+{
+    e_magik_cqs_command_types type;
+    size_t playhead;
+    size_t offset;
 
+    union
+    {
+        // ##################################
+        // ### 1000-1999 Basic operations ###
+        // ##################################
+        magik_command_set_state_render_t magik_command_set_state_render;
+        magik_command_set_state_pause_t magik_command_set_state_pause;
+        magik_command_clear_render_buffer_t magik_command_clear_render_buffer;
+        magik_command_add_aov_t magik_command_add_aov;
+        magik_command_remove_aov_t magik_command_remove_aov;
+
+        // ################################
+        // ### 2000-2999 Built-in tests ###
+        // ################################
+        magik_command_printf_t magik_command_printf;
+
+        // ############################
+        // ### 4000-4999 Relativity ###
+        // ############################
+        magik_command_set_metric_t magik_command_set_metric;
+        magik_command_set_absolute_error_tolerance_t magik_command_set_absolute_error_tolerance;
+        magik_command_set_relative_error_tolerance_t magik_command_set_relative_error_tolerance;
+        magik_command_set_max_substeps_t magik_command_set_max_substeps;
+        magik_command_set_observer_local_proper_velocity_t magik_command_set_observer_local_proper_velocity;
+        magik_command_set_celestial_sphere_radius_t magik_command_set_celestial_sphere_radius;
+        magik_command_set_schwarzschild_event_horizon_scalar_t magik_command_set_schwarzschild_event_horizon_scalar;
+        magik_command_set_schwarzschild_mass_parameter_t magik_command_set_schwarzschild_mass_parameter;
+        magik_command_set_kerr_event_horizon_scalar_t magik_command_set_kerr_event_horizon_scalar;
+        magik_command_set_kerr_mass_parameter_t magik_command_set_kerr_mass_parameter;
+        magik_command_set_kerr_dimensionless_spin_parameter_t magik_command_set_kerr_dimensionless_spin_parameter;
+
+        // ########################
+        // ### 5000-5999 Camera ###
+        // ########################
+        magik_command_set_active_camera_t magik_command_set_active_camera;
+        magik_command_set_camera_position_t magik_command_set_camera_position;
+        magik_command_set_camera_orientation_t magik_command_set_camera_orientation;
+        magik_command_set_camera_resolution_t magik_command_set_camera_resolution;
+
+        // #######################
+        // ### 6000-6999 Color ###
+        // #######################
+        magik_command_set_n_intrinsic_spectral_irradiance_bin_t magik_command_set_n_intrinsic_spectral_irradiance_bin;
+        magik_command_set_sample_domain_maximum_wavelength_nm_t magik_command_set_sample_domain_maximum_wavelength_nm;
+        magik_command_set_sample_domain_minimum_wavelength_nm_t magik_command_set_sample_domain_minimum_wavelength_nm;
+        magik_command_set_redistribution_standard_deviation_nm_t magik_command_set_redistribution_standard_deviation_nm;
+        magik_command_set_color_matching_function_t magik_command_set_color_matching_function;
+        magik_command_set_scene_colorspace_t magik_command_set_scene_colorspace;
+        magik_command_set_view_transform_t magik_command_set_view_transform;
+        magik_command_set_display_colorspace_t magik_command_set_display_colorspace;
+        magik_command_set_output_format_t magik_command_set_output_format;
+        magik_command_set_white_balance_white_point_t magik_command_set_white_balance_white_point;
+        magik_command_set_white_balance_tint_t magik_command_set_white_balance_tint;
+        magik_command_set_view_transform_reinhard_extended_white_luminance_t magik_command_set_view_transform_reinhard_extended_white_luminance;
+        magik_command_set_view_transform_khronos_pbr_neutral_start_compression_t magik_command_set_view_transform_khronos_pbr_neutral_start_compression;
+        magik_command_set_view_transform_khronos_pbr_neutral_desaturation_t magik_command_set_view_transform_khronos_pbr_neutral_desaturation;
+        magik_command_set_view_transform_gt7_mode_t magik_command_set_view_transform_gt7_mode;
+        magik_command_set_view_transform_gt7_sdr_paper_white_balance_t magik_command_set_view_transform_gt7_sdr_paper_white_balance;
+        magik_command_set_view_transform_gt7_reference_luminance_t magik_command_set_view_transform_gt7_reference_luminance;
+        magik_command_set_view_transform_gt7_jzazbz_exponent_scale_factor_t magik_command_set_view_transform_gt7_jzazbz_exponent_scale_factor;
+        magik_command_set_view_transform_agx_look_t magik_command_set_view_transform_agx_look;
+
+        // ########################
+        // ### 7000-7999 Render ###
+        // ########################
+        magik_command_set_n_sample_limit_t magik_command_set_n_sample_limit;
+        magik_command_set_n_geodesic_step_limit_t magik_command_set_n_geodesic_step_limit;
+        magik_command_set_n_reflected_limit_t magik_command_set_n_reflected_limit;
+    } cmd;
+
+} magik_cqs_command_union_t;
+
+/**
+* @brief This is a SDL-Style function meant to simplify the command application process for the DCC. The intended use sees
+* this function as the condition in a while loop. The while loop runs for as many iterations as there are commands in the 
+* Magik to DCC buffer. It further more extracts the current command and provides it to the DCC via the tagged union. 
+*/
+MAGIK_API bool magik_cqs_poll_commands(magik_render_manager_t manager, magik_cqs_command_union_t* cmd_union);
 
 /**
 * @brief Pushes a command to the command buffer.

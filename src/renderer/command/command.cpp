@@ -113,32 +113,12 @@ namespace magik
         // ############################
         // ### 4000-4999 Relativity ###
         // ############################
-        command<MAGIK_COMMAND_SET_METRIC_MINKOWSKI>
+        command<MAGIK_COMMAND_SET_METRIC>
         (
-            [](command_context_t ctx, const magik_command_set_metric_minkowski_t& cmd)
+            [](command_context_t ctx, const magik_command_set_metric_t& cmd)
             {
                 raise_update_policy(ctx.wavefront_update_policy, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
-                ctx.stage.relativity_settings.metric_type = MINKOWSKI;
-                return ok();
-            }
-        ),
-
-        command<MAGIK_COMMAND_SET_METRIC_SCHWARZSCHILD>
-        (
-            [](command_context_t ctx, const magik_command_set_metric_schwarzschild_t& cmd)
-            {
-                raise_update_policy(ctx.wavefront_update_policy, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
-                ctx.stage.relativity_settings.metric_type = SCHWARZSCHILD;
-                return ok();
-            }
-        ),
-
-        command<MAGIK_COMMAND_SET_METRIC_KERR>
-        (
-            [](command_context_t ctx, const magik_command_set_metric_kerr_t& cmd)
-            {
-                raise_update_policy(ctx.wavefront_update_policy, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
-                ctx.stage.relativity_settings.metric_type = KERR;
+                ctx.stage.relativity_settings.metric_type = cmd.metric_type;
                 return ok();
             }
         ),
@@ -553,6 +533,7 @@ namespace magik
     static const command_element_t* find_command(uint32_t type)
     {
         for(const auto& e : command_registry) { if(e.id == type) return &e; }
+        MAGIK_ASSERT(false, "All commands must be mapped !");
         return nullptr;
     }
 
@@ -590,54 +571,36 @@ namespace magik
         return true;
     }
 
-    bool extract_command_element(command_buffer_t* command_buffer, command_element_t& cmd, e_magik_result_types& result, size_t& playhead, size_t& command_offset)
+    bool extract_command_element(command_buffer_t* command_buffer, command_element_t& cmd, size_t& playhead, size_t& command_offset)
     {
         size_t command_buffer_occupancy = (size_t)(command_buffer->buffer.size());
 
-        if((command_buffer_occupancy - playhead) < sizeof(magik_command_header_t) / sizeof(uint32_t)) { result = MAGIK_RESULT_SUCCESS; return false; }
+        if((command_buffer_occupancy - playhead) < sizeof(magik_command_header_t) / sizeof(uint32_t)) { return false; }
 
         magik_command_header_t header;
         memcpy(&header, command_buffer->buffer.data() + playhead, sizeof(magik_command_header_t));
         size_t command_chunks = header.size / sizeof(uint32_t);
 
-        if(command_chunks == 0 || command_chunks > (command_buffer_occupancy - playhead)) { result = MAGIK_RESULT_OUT_OF_BOUNDS_COMMAND_BUFFER_READ; return false; }
+        MAGIK_ASSERT((command_chunks == 0 || command_chunks < (command_buffer_occupancy - playhead)), "Out of bounds command bufffer read attempt !");
 
         const command_element_t* entry = find_command(header.type);
-        
-        if(!entry) 
-        { 
-            result = MAGIK_RESULT_INVALID_COMMAND; 
-            command_offset = playhead;
-            playhead += command_chunks;
-            return true;
-        }
     
         cmd = *entry;
         command_offset = playhead;
         playhead += command_chunks;
-        result = MAGIK_RESULT_SUCCESS;
         
         return true;
     }
 
     static void consume_command_buffer(command_context_t ctx, command_buffer_t* command_buffer)
     {
-        e_magik_result_types extract_result;
         command_result_t apply_result; 
         command_element_t cmd_element;
 
         size_t playhead = 0;
         size_t command_offset = 0;
 
-        while(extract_command_element(command_buffer, cmd_element, extract_result, playhead, command_offset))
-        {
-            // Propagate the error, though in practice what we will do is, potentially, make it so they are automatically pushed as warnings / errors, since this is the Magik side consume function. 
-
-            if(!extract_result)
-            {
-                apply_result = cmd_element.apply(ctx, command_buffer->buffer.data() + command_offset);
-            }
-        }
+        while(extract_command_element(command_buffer, cmd_element, playhead, command_offset)) { apply_result = cmd_element.apply(ctx, command_buffer->buffer.data() + command_offset); }
 
         command_buffer->buffer.clear();
     }

@@ -196,6 +196,36 @@ MAGIK_API magik_command_header_t magik_make_command_header(uint32_t type, uint32
     return {type, size, 0, 0};
 }
 
+MAGIK_API bool magik_cqs_poll_commands(magik_render_manager_t manager, magik_cqs_command_union_t* cmd_union, e_magik_result_types* result)
+{
+    static_assert(sizeof(magik_cqs_command_union_t) == 256);
+
+    if(!manager || !cmd_union || !result) { return false; }
+
+    magik::command_element_t cmd_element;
+    size_t playhead = cmd_union->playhead;
+    size_t command_offset = cmd_union->offset;
+
+    bool r = magik::extract_command_element(manager->command_streams.backward.read, cmd_element, playhead, command_offset);
+
+    if(r)
+    {
+        if(cmd_element.size > sizeof(cmd_union->cmd)) { *result = MAGIK_RESULT_COMMAND_SIZE_MISMATCH; return false; }
+        memcpy(&cmd_union->cmd, manager->command_streams.backward.read->buffer.data() + command_offset, cmd_element.size);
+        cmd_union->type = static_cast<e_magik_cqs_command_types>(cmd_element.id);
+        cmd_union->playhead = playhead;
+        cmd_union->offset = command_offset;
+    }
+    else
+    {
+        cmd_union->playhead = 0;
+        cmd_union->offset = 0;
+        manager->command_streams.backward.is_swap_ready.store(true, std::memory_order_release);
+    }
+
+    return r;
+}
+
 MAGIK_API e_magik_result_types magik_cqs_push_command(magik_render_manager_t manager, const void* command)
 {
     return magik::push_command(manager->command_streams.forward.write, command);
