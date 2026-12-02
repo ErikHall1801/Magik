@@ -228,6 +228,24 @@ namespace magik
         launch_kernel_splat_to_renderbuffer_sync(args.wavefront_buffer, args.user_stream, args.render_settings, args.color_settings, args.color_pipeline_descriptor, args.x_sample, args.d_renderbuffer);
     }
 
+    struct dispatch_command_buffer_t
+    {
+        command_double_buffer_t& backward_db;
+
+        static MAGIK_HOST dispatch_command_buffer_t create(magik_render_manager* manager)
+        {
+            return
+            {
+                .backward_db = manager->command_streams.backward,
+            };
+        }
+    };
+
+    static MAGIK_HOST void dispatch_command_buffer(dispatch_command_buffer_t args)
+    {
+        try_dispatch_command_buffer(args.backward_db);
+    }
+
     struct release_t
     {
         framebuffer_swapchain_t& framebuffer_swapchain;
@@ -268,6 +286,8 @@ namespace magik
             compute_wavefront_sample(compute_wavefront_sample_t::create(manager));
 
             splat_to_renderbuffer(splat_to_renderbuffer_t::create(manager));
+
+            dispatch_command_buffer(dispatch_command_buffer_t::create(manager));
         }
 
         release(release_t::create(manager));
