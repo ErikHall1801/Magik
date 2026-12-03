@@ -1186,14 +1186,30 @@ typedef struct MAGIK_ALIGN8 magik_command_set_n_reflected_limit_t
 
 typedef enum e_magik_cqs_event_types
 {
-    // ########################################
-    // ### 10000 - 10999 Simple performance ###
-    // ########################################
+    // #######################################
+    // ### 10000 - 10999 Warnings & Errors ###
+    // #######################################
+    /**
+    * @brief Warnings are triggered by Magik when a potential error was corrected 
+    * internally. For example, a command issuing values outside the valid range. 
+    */
+    MAGIK_EVENT_WARNING = 10000,
+
+    /**
+    * @brief Errors are sent by Magik when a situation is not recoverably automatically. 
+    * In this case the MAGIK_STATUS will be raised "suspended" and the DCC has to manually
+    * attempt to recover. 
+    */
+    MAGIK_EVENT_ERROR = 10001,
+
+    // ##############################################
+    // ### 11000 - 11999 Performance & statistics ###
+    // ##############################################
     /**
     * @brief Simple contracts are those for which the payload, the data spinning
     * in the CCS, fits into the command itself. 
     */
-    MAGIK_EVENT_CYCLE_TIME = 10000
+    MAGIK_EVENT_CYCLE_TIME = 11000
 } e_magik_cqs_event_types;
 
 typedef struct MAGIK_ALIGN8 magik_event_header_t
@@ -1204,6 +1220,26 @@ typedef struct MAGIK_ALIGN8 magik_event_header_t
     uint64_t handle; 
 } magik_event_header_t;
 
+// #######################################
+// ### 10000 - 10999 Warnings & Errors ###
+// #######################################
+typedef struct MAGIK_ALIGN8 magik_event_warning_t
+{
+    magik_event_header_t header;
+    e_magik_result_types warning_type;
+    magik_command_header_t command_header;
+} magik_event_warning_t;
+
+typedef struct MAGIK_ALIGN8 magik_event_error_t
+{
+    magik_event_header_t header;
+    e_magik_result_types error_type;
+    magik_command_header_t command_header;
+} magik_event_error_t;
+
+// ##############################################
+// ### 11000 - 11999 Performance & statistics ###
+// ##############################################
 typedef struct MAGIK_ALIGN8 magik_event_contract_cycle_time_t
 {
     magik_event_header_t header;
@@ -1227,7 +1263,7 @@ typedef struct magik_cqs_event_union_t
 * this function as the condition in a while loop. The while loop runs for as many iterations as there are commands in the 
 * Magik to DCC buffer. It further more extracts the current command and provides it to the DCC via the tagged union. 
 */
-MAGIK_API bool magik_cqs_poll_events(magik_render_manager_t manager, magik_cqs_event_union_t* event_union);
+MAGIK_API bool magik_cqs_poll_events(magik_render_manager_t manager, magik_cqs_event_union_t* event_union, e_magik_result_types* result);
 
 /**
 * @brief Pushes a command to the command buffer.

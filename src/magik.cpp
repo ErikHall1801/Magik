@@ -204,7 +204,7 @@ MAGIK_API bool magik_cqs_poll_events(magik_render_manager_t manager, magik_cqs_e
         return false; 
     }
 
-    magik::event_element_t evt;
+    magik::event_element_t evt{};
     size_t playhead = event_union->playhead;
     size_t offset = event_union->offset;
 
@@ -221,6 +221,7 @@ MAGIK_API bool magik_cqs_poll_events(magik_render_manager_t manager, magik_cqs_e
     {
         event_union->playhead = 0;
         event_union->offset = 0;
+        manager->cqs_streams.event.read->elements.clear();
         manager->cqs_streams.event.is_swap_ready.store(true, std::memory_order_relaxed);
     }
 

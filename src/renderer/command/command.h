@@ -64,7 +64,7 @@ namespace magik
     {
         uint32_t id;
         uint32_t size;
-        command_result_t (*apply)(command_context_t, const void*);
+        void (*apply)(command_context_t, const void*);
     };
     
     struct event_element_t
