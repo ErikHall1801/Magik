@@ -101,13 +101,13 @@ MAGIK_API e_magik_result_types magik_render_manager_create(magik_render_manager_
         magik::create_cuda_stream(&new_manager->cuda_stream);
     }
 
-    new_manager->command_streams.forward.is_swap_ready = false;
-    new_manager->command_streams.forward.read = &new_manager->command_streams.forward.command_buffer_collection[0];
-    new_manager->command_streams.forward.write = &new_manager->command_streams.forward.command_buffer_collection[1];
+    new_manager->cqs_streams.command.is_swap_ready = false;
+    new_manager->cqs_streams.command.read = &new_manager->cqs_streams.command.buffer_collection[0];
+    new_manager->cqs_streams.command.write = &new_manager->cqs_streams.command.buffer_collection[1];
 
-    new_manager->command_streams.backward.is_swap_ready = false;
-    new_manager->command_streams.backward.read = &new_manager->command_streams.backward.command_buffer_collection[0];
-    new_manager->command_streams.backward.write = &new_manager->command_streams.backward.command_buffer_collection[1];
+    new_manager->cqs_streams.event.is_swap_ready = false;
+    new_manager->cqs_streams.event.read = &new_manager->cqs_streams.event.buffer_collection[0];
+    new_manager->cqs_streams.event.write = &new_manager->cqs_streams.event.buffer_collection[1];
 
     new_manager->worker_thread = std::thread(magik::run, new_manager);
 
@@ -196,43 +196,46 @@ MAGIK_API magik_command_header_t magik_make_command_header(uint32_t type, uint32
     return {type, size, 0, 0};
 }
 
-MAGIK_API bool magik_cqs_poll_commands(magik_render_manager_t manager, magik_cqs_command_union_t* cmd_union, e_magik_result_types* result)
+MAGIK_API bool magik_cqs_poll_events(magik_render_manager_t manager, magik_cqs_event_union_t* event_union, e_magik_result_types* result)
 {
-    static_assert(sizeof(magik_cqs_command_union_t) == 256);
-
-    if(!manager || !cmd_union || !result) { return false; }
-
-    magik::command_element_t cmd_element;
-    size_t playhead = cmd_union->playhead;
-    size_t command_offset = cmd_union->offset;
-
-    bool r = magik::extract_command_element(manager->command_streams.backward.read, cmd_element, playhead, command_offset);
-
-    if(r)
+    if(!manager || !event_union) 
     {
-        if(cmd_element.size > sizeof(cmd_union->cmd)) { *result = MAGIK_RESULT_COMMAND_SIZE_MISMATCH; return false; }
-        memcpy(&cmd_union->cmd, manager->command_streams.backward.read->buffer.data() + command_offset, cmd_element.size);
-        cmd_union->type = static_cast<e_magik_cqs_command_types>(cmd_element.id);
-        cmd_union->playhead = playhead;
-        cmd_union->offset = command_offset;
+        *result = MAGIK_RESULT_INVALID_POINTER; 
+        return false; 
+    }
+
+    magik::event_element_t evt;
+    size_t playhead = event_union->playhead;
+    size_t offset = event_union->offset;
+
+    bool r_ = magik::extract_event_element(manager->cqs_streams.event.read, evt, playhead, offset);
+
+    if(r_)
+    {
+        event_union->playhead = playhead;
+        event_union->offset = offset;
+        event_union->type = static_cast<e_magik_cqs_event_types>(evt.id);
+        memcpy(&event_union->_union, manager->cqs_streams.event.read->elements.data() + offset, evt.size);
     }
     else
     {
-        cmd_union->playhead = 0;
-        cmd_union->offset = 0;
-        manager->command_streams.backward.is_swap_ready.store(true, std::memory_order_release);
+        event_union->playhead = 0;
+        event_union->offset = 0;
+        manager->cqs_streams.event.is_swap_ready.store(true, std::memory_order_relaxed);
     }
 
-    return r;
+    return r_;
 }
 
 MAGIK_API e_magik_result_types magik_cqs_push_command(magik_render_manager_t manager, const void* command)
 {
-    return magik::push_command(manager->command_streams.forward.write, command);
+    if(!manager || !command) return MAGIK_RESULT_INVALID_POINTER;
+    magik::push_command(manager->cqs_streams.command.write, command);
+    return MAGIK_RESULT_SUCCESS;
 }
 
 MAGIK_API e_magik_result_types magik_cqs_dispatch_command_buffer(magik_render_manager_t manager, bool* is_dispatched)
 {
-    *is_dispatched = magik::try_dispatch_command_buffer(manager->command_streams.forward);
+    *is_dispatched = magik::try_dispatch_cqs_buffer(manager->cqs_streams.command);
     return MAGIK_RESULT_SUCCESS;
 }

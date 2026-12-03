@@ -216,18 +216,6 @@ typedef enum e_magik_manager_display_types
 * @param user_stream The CUDA stream used by Magik. If this field is left as null Magik will initalize a non-blocking stream internally.
 * Which is destroyed when the manager terminates. If the field is populated Magik will treat the stream as borrowed and the DCC is 
 * responsible for managing it. 
-* @param cqs_n_reserved_chunk Number of 4 byte chunks in the command buffer.
-* @param cqs_drop_overflows setting to toggle if overflowing commands are dropped. 
-* 
-* Note, the number of reserved chunks is not equal to the number of commands which can be pushed to the buffer in one dispatch cycle. 
-* A command is, at least, 4 bytes large. But many store additional data inside the command buffer. For instance, if 4096 chunks are 
-* allocated, the buffer can store 4096 commands of the minimum size. However if commands with, say, 40 bytes of total data are pushed, 
-* the buffer can only hold 409 of them before overflowing. It is recommended to overallocate as even command buffers with tens of 
-* thousands of chunks requiere little memory. Moreover, there is no penality for overallocating when Magik consumes the buffer, as it 
-* internally tracks the number of occupied chunks. 
-* 
-* The command queue system is the primary way in which the user is expected to interface with Magik. It is a one way "fire and forget" 
-* system. 
 */
 typedef struct magik_manager_descriptor_t
 {
@@ -622,12 +610,12 @@ MAGIK_API e_magik_result_types magik_trace_geodesic(magik_trace_geodesic_contain
 #endif 
 
 /**
-* @brief The list of all commands the DCC can issue to Magik. These commands cannot be used directly in the magik_cqs_push_command() 
-* function as it takes a void* to a command struct. Every command struct includes its own type. This design, as opposed to one where 
-* the user inputs the descrete command enum directly, to prevent the possibility of a command type mismatch. 
-* 
-* @warning Magik is designed to be entirly controlled through the Command Queue System. 
+* @brief The list of all commands the DCC can send to Magik. These commands are of the "fire and forget" type, once send Magik will
+* execute the command but not send a response, unless there has been a problem in which case a response will be send as a notification
+* type. 
+* The enum values for command types span 1000 - 9999
 */
+
 typedef enum e_magik_cqs_command_types
 {
     // ##################################
@@ -670,9 +658,9 @@ typedef enum e_magik_cqs_command_types
 
 
 
-    // ##########################
-    // ### 3000-3999 Settings ###
-    // ##########################
+    // #######################
+    // ### 3000-3999 Stage ###
+    // #######################
 
 
 
@@ -771,7 +759,8 @@ typedef enum e_magik_cqs_command_types
     MAGIK_COMMAND_SET_CAMERA_ORIENTATION = 5002,
 
     /**
-    * @brief Set the resolution of the camera, values less than 2 are guarded against.
+    * @brief Set the resolution of the camera, values less than 2 
+    * are guarded against.
     */
     MAGIK_COMMAND_SET_CAMERA_RESOLUTION = 5003,
 
@@ -876,9 +865,6 @@ typedef enum e_magik_cqs_command_types
     // ################################
     // ### 8000-8999 bxdf materials ###
     // ################################ 
-
-    // Prohibited
-    MAGIK_COMMAND_PROHIBITED_FORCE_SIZE = 0x7FFFFFFF 
 } e_magik_cqs_command_types;
 
 /**
@@ -946,6 +932,10 @@ typedef struct MAGIK_ALIGN8 magik_command_printf_t
     uint32_t length_of_text;
     char text[200];
 } magik_command_printf_t;
+
+// #######################
+// ### 3000-3999 Stage ###
+// #######################
 
 // ############################
 // ### 4000-4999 Relativity ###
@@ -1191,92 +1181,53 @@ typedef struct MAGIK_ALIGN8 magik_command_set_n_reflected_limit_t
 } magik_command_set_n_reflected_limit_t;
 
 /**
-* @brief  
+* @brief The list of all contracts, range 10000 - 19999
 */
-typedef struct magik_cqs_command_union_t
+
+typedef enum e_magik_cqs_event_types
 {
-    e_magik_cqs_command_types type;
+    // ########################################
+    // ### 10000 - 10999 Simple performance ###
+    // ########################################
+    /**
+    * @brief Simple contracts are those for which the payload, the data spinning
+    * in the CCS, fits into the command itself. 
+    */
+    MAGIK_EVENT_CYCLE_TIME = 10000
+} e_magik_cqs_event_types;
+
+typedef struct MAGIK_ALIGN8 magik_event_header_t
+{
+    uint32_t type;
+    uint32_t size; // Size of the whole struct, including the header
+    uint32_t global_sequence_slot;
+    uint64_t handle; 
+} magik_event_header_t;
+
+typedef struct MAGIK_ALIGN8 magik_event_contract_cycle_time_t
+{
+    magik_event_header_t header;
+    double time_ms;
+} magik_event_contract_cycle_time_t;
+
+typedef struct magik_cqs_event_union_t
+{
+    e_magik_cqs_event_types type;
     size_t playhead;
     size_t offset;
 
     union
     {
-        // ##################################
-        // ### 1000-1999 Basic operations ###
-        // ##################################
-        magik_command_set_state_render_t magik_command_set_state_render;
-        magik_command_set_state_pause_t magik_command_set_state_pause;
-        magik_command_clear_render_buffer_t magik_command_clear_render_buffer;
-        magik_command_add_aov_t magik_command_add_aov;
-        magik_command_remove_aov_t magik_command_remove_aov;
-
-        // ################################
-        // ### 2000-2999 Built-in tests ###
-        // ################################
-        magik_command_printf_t magik_command_printf;
-
-        // ############################
-        // ### 4000-4999 Relativity ###
-        // ############################
-        magik_command_set_metric_t magik_command_set_metric;
-        magik_command_set_absolute_error_tolerance_t magik_command_set_absolute_error_tolerance;
-        magik_command_set_relative_error_tolerance_t magik_command_set_relative_error_tolerance;
-        magik_command_set_max_substeps_t magik_command_set_max_substeps;
-        magik_command_set_observer_local_proper_velocity_t magik_command_set_observer_local_proper_velocity;
-        magik_command_set_celestial_sphere_radius_t magik_command_set_celestial_sphere_radius;
-        magik_command_set_schwarzschild_event_horizon_scalar_t magik_command_set_schwarzschild_event_horizon_scalar;
-        magik_command_set_schwarzschild_mass_parameter_t magik_command_set_schwarzschild_mass_parameter;
-        magik_command_set_kerr_event_horizon_scalar_t magik_command_set_kerr_event_horizon_scalar;
-        magik_command_set_kerr_mass_parameter_t magik_command_set_kerr_mass_parameter;
-        magik_command_set_kerr_dimensionless_spin_parameter_t magik_command_set_kerr_dimensionless_spin_parameter;
-
-        // ########################
-        // ### 5000-5999 Camera ###
-        // ########################
-        magik_command_set_active_camera_t magik_command_set_active_camera;
-        magik_command_set_camera_position_t magik_command_set_camera_position;
-        magik_command_set_camera_orientation_t magik_command_set_camera_orientation;
-        magik_command_set_camera_resolution_t magik_command_set_camera_resolution;
-
-        // #######################
-        // ### 6000-6999 Color ###
-        // #######################
-        magik_command_set_n_intrinsic_spectral_irradiance_bin_t magik_command_set_n_intrinsic_spectral_irradiance_bin;
-        magik_command_set_sample_domain_maximum_wavelength_nm_t magik_command_set_sample_domain_maximum_wavelength_nm;
-        magik_command_set_sample_domain_minimum_wavelength_nm_t magik_command_set_sample_domain_minimum_wavelength_nm;
-        magik_command_set_redistribution_standard_deviation_nm_t magik_command_set_redistribution_standard_deviation_nm;
-        magik_command_set_color_matching_function_t magik_command_set_color_matching_function;
-        magik_command_set_scene_colorspace_t magik_command_set_scene_colorspace;
-        magik_command_set_view_transform_t magik_command_set_view_transform;
-        magik_command_set_display_colorspace_t magik_command_set_display_colorspace;
-        magik_command_set_output_format_t magik_command_set_output_format;
-        magik_command_set_white_balance_white_point_t magik_command_set_white_balance_white_point;
-        magik_command_set_white_balance_tint_t magik_command_set_white_balance_tint;
-        magik_command_set_view_transform_reinhard_extended_white_luminance_t magik_command_set_view_transform_reinhard_extended_white_luminance;
-        magik_command_set_view_transform_khronos_pbr_neutral_start_compression_t magik_command_set_view_transform_khronos_pbr_neutral_start_compression;
-        magik_command_set_view_transform_khronos_pbr_neutral_desaturation_t magik_command_set_view_transform_khronos_pbr_neutral_desaturation;
-        magik_command_set_view_transform_gt7_mode_t magik_command_set_view_transform_gt7_mode;
-        magik_command_set_view_transform_gt7_sdr_paper_white_balance_t magik_command_set_view_transform_gt7_sdr_paper_white_balance;
-        magik_command_set_view_transform_gt7_reference_luminance_t magik_command_set_view_transform_gt7_reference_luminance;
-        magik_command_set_view_transform_gt7_jzazbz_exponent_scale_factor_t magik_command_set_view_transform_gt7_jzazbz_exponent_scale_factor;
-        magik_command_set_view_transform_agx_look_t magik_command_set_view_transform_agx_look;
-
-        // ########################
-        // ### 7000-7999 Render ###
-        // ########################
-        magik_command_set_n_sample_limit_t magik_command_set_n_sample_limit;
-        magik_command_set_n_geodesic_step_limit_t magik_command_set_n_geodesic_step_limit;
-        magik_command_set_n_reflected_limit_t magik_command_set_n_reflected_limit;
-    } cmd;
-
-} magik_cqs_command_union_t;
+        magik_event_contract_cycle_time_t magik_event_contract_cycle_time; 
+    } _union;
+} magik_cqs_event_union_t;
 
 /**
 * @brief This is a SDL-Style function meant to simplify the command application process for the DCC. The intended use sees
 * this function as the condition in a while loop. The while loop runs for as many iterations as there are commands in the 
 * Magik to DCC buffer. It further more extracts the current command and provides it to the DCC via the tagged union. 
 */
-MAGIK_API bool magik_cqs_poll_commands(magik_render_manager_t manager, magik_cqs_command_union_t* cmd_union);
+MAGIK_API bool magik_cqs_poll_events(magik_render_manager_t manager, magik_cqs_event_union_t* event_union);
 
 /**
 * @brief Pushes a command to the command buffer.

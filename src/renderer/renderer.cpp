@@ -48,7 +48,7 @@ namespace magik
     {
         e_magik_manager_status_types& mgr_status;
         e_magik_result_types& mgr_status_reason;
-        command_streams_t& mgr_command_streams;
+        cqs_streams_t& mgr_cqs_stream;
         framebuffer_swapchain_t& mgr_framebuffer_swapchain;
         stage_t& mgr_stage;
         e_magik_framebuffer_update_policy_types& framebuffer_update_policy;
@@ -58,14 +58,14 @@ namespace magik
 
         static MAGIK_HOST process_command_buffers_t create(magik_render_manager* manager)
         {
-            process_command_buffers_t result{manager->status.type, manager->status.reason, manager->command_streams, manager->framebuffer_swapchain, manager->stage, manager->pending.framebuffer, manager->pending.wavefront, manager->pending.color_pipeline, manager->activity};
+            process_command_buffers_t result{manager->status.type, manager->status.reason, manager->cqs_streams, manager->framebuffer_swapchain, manager->stage, manager->pending.framebuffer, manager->pending.wavefront, manager->pending.color_pipeline, manager->activity};
             return result;
         }
     };
 
     static MAGIK_HOST void process_command_buffers(process_command_buffers_t args)
     {
-        command_context_t ctx{args.framebuffer_update_policy, args.wavefront_update_policy, args.color_pipeline_update_policy, args.mgr_status, args.mgr_status_reason, args.mgr_command_streams, args.mgr_framebuffer_swapchain, args.mgr_stage, args.mgr_activity.type};
+        command_context_t ctx{args.framebuffer_update_policy, args.wavefront_update_policy, args.color_pipeline_update_policy, args.mgr_status, args.mgr_status_reason, args.mgr_cqs_stream, args.mgr_framebuffer_swapchain, args.mgr_stage, args.mgr_activity.type};
         consume_forward_command_buffer(ctx);
     }
 
@@ -228,22 +228,22 @@ namespace magik
         launch_kernel_splat_to_renderbuffer_sync(args.wavefront_buffer, args.user_stream, args.render_settings, args.color_settings, args.color_pipeline_descriptor, args.x_sample, args.d_renderbuffer);
     }
 
-    struct dispatch_command_buffer_t
+    struct dispatch_event_buffer_t
     {
-        command_double_buffer_t& backward_db;
+        base_cqs_double_buffer_t& event_db;
 
-        static MAGIK_HOST dispatch_command_buffer_t create(magik_render_manager* manager)
+        static MAGIK_HOST dispatch_event_buffer_t create(magik_render_manager* manager)
         {
             return
             {
-                .backward_db = manager->command_streams.backward,
+                .event_db = manager->cqs_streams.event,
             };
         }
     };
 
-    static MAGIK_HOST void dispatch_command_buffer(dispatch_command_buffer_t args)
+    static MAGIK_HOST void dispatch_event_buffer(dispatch_event_buffer_t args)
     {
-        try_dispatch_command_buffer(args.backward_db);
+        try_dispatch_cqs_buffer(args.event_db);
     }
 
     struct release_t
@@ -287,7 +287,7 @@ namespace magik
 
             splat_to_renderbuffer(splat_to_renderbuffer_t::create(manager));
 
-            dispatch_command_buffer(dispatch_command_buffer_t::create(manager));
+            dispatch_event_buffer(dispatch_event_buffer_t::create(manager));
         }
 
         release(release_t::create(manager));

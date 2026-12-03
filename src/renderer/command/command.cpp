@@ -537,33 +537,49 @@ namespace magik
         return nullptr;
     }
 
-    e_magik_result_types push_command(command_buffer_t* command_buffer, const void* command)
+    void push_command(base_cqs_buffer_t* command_buffer, const void* cmd)
     {
-        if(!command_buffer || !command) return MAGIK_RESULT_INVALID_POINTER;
-
-        if(reinterpret_cast<uintptr_t>(command) % alignof(uint32_t) != 0) return MAGIK_RESULT_PACKED_COMMAND_NOT_ALLIGNED;
+        MAGIK_ASSERT(!command_buffer || !cmd, "Nullptr provided to push function");
+        MAGIK_ASSERT(reinterpret_cast<uintptr_t>(cmd) % alignof(uint32_t) != 0, "Packed element size is not alligned");
 
         magik_command_header_t header;
-        memcpy(&header, command, sizeof(magik_command_header_t));
+        memcpy(&header, cmd, sizeof(magik_command_header_t));
 
         const command_element_t* element = find_command(header.type);
-        if(!element) return MAGIK_RESULT_INVALID_COMMAND;
-        if(element->size != header.size) return MAGIK_RESULT_COMMAND_SIZE_MISMATCH;
+        MAGIK_ASSERT(!element, "Provided command was not found in the registry");
+        MAGIK_ASSERT(element->size != header.size, "Provided command size does not match registry");
 
-        const uint32_t* head = static_cast<const uint32_t*>(command);
-        size_t start = command_buffer->buffer.size();
+        const uint32_t* head = static_cast<const uint32_t*>(cmd);
+        size_t start = command_buffer->elements.size();
 
-        command_buffer->buffer.insert(command_buffer->buffer.end(), head, head + header.size / sizeof(uint32_t));
+        command_buffer->elements.insert(command_buffer->elements.end(), head, head + header.size / sizeof(uint32_t));
 
-        header.global_sequence_slot = command_buffer->n_pushed_command;
+        header.global_sequence_slot = command_buffer->n_pushed_elements;
         header.handle = 0;
-        memcpy(command_buffer->buffer.data() + start, &header, sizeof(magik_command_header_t));
-
-        command_buffer->n_pushed_command++;
-        return MAGIK_RESULT_SUCCESS;
+        command_buffer->n_pushed_elements++;
+        memcpy(command_buffer->elements.data() + start, &header, sizeof(magik_command_header_t));
     }
 
-    bool try_dispatch_command_buffer(command_double_buffer_t& double_buffer)
+    void push_event(base_cqs_buffer_t* event_buffer, const void* evt)
+    {
+        MAGIK_ASSERT(!event_buffer || !evt, "Nullptr provided to push function");
+        MAGIK_ASSERT(reinterpret_cast<uintptr_t>(evt) % alignof(uint32_t) != 0, "Packed element size is not alligned");
+
+        magik_event_header_t header;
+        memcpy(&header, evt, sizeof(magik_event_header_t));
+
+        const uint32_t* head = static_cast<const uint32_t*>(evt);
+        size_t start = event_buffer->elements.size();
+
+        event_buffer->elements.insert(event_buffer->elements.end(), head, head + header.size / sizeof(uint32_t));
+
+        header.global_sequence_slot = event_buffer->n_pushed_elements;
+        header.handle = 0;
+        event_buffer->n_pushed_elements++;
+        memcpy(event_buffer->elements.data() + start, &header, sizeof(magik_command_header_t));
+    }
+
+    bool try_dispatch_cqs_buffer(base_cqs_double_buffer_t& double_buffer)
     {
         if(!double_buffer.is_swap_ready.load(std::memory_order_acquire)) return false;
         std::swap(double_buffer.read, double_buffer.write);
@@ -571,14 +587,34 @@ namespace magik
         return true;
     }
 
-    bool extract_command_element(command_buffer_t* command_buffer, command_element_t& cmd, size_t& playhead, size_t& command_offset)
+    bool extract_event_element(base_cqs_buffer_t* event_buffer, event_element_t& evt, size_t& playhead, size_t& command_offset)
     {
-        size_t command_buffer_occupancy = (size_t)(command_buffer->buffer.size());
+        size_t event_buffer_occupancy = (size_t)(event_buffer->elements.size());
+
+        if((event_buffer_occupancy - playhead) < sizeof(magik_command_header_t) / sizeof(uint32_t)) { return false; }
+
+        magik_event_header_t header;
+        memcpy(&header, event_buffer->elements.data() + playhead, sizeof(magik_command_header_t));
+        size_t event_chunks = header.size / sizeof(uint32_t);
+
+        MAGIK_ASSERT((event_chunks == 0 || event_chunks < (event_buffer_occupancy - playhead)), "Out of bounds event bufffer read attempt !");
+
+        evt.id = static_cast<uint32_t>(header.type);
+        evt.size = header.size;
+        command_offset = playhead;
+        playhead += event_chunks;
+
+        return true;
+    }
+
+    static bool extract_command_element(base_cqs_buffer_t* command_buffer, command_element_t& cmd, size_t& playhead, size_t& command_offset)
+    {
+        size_t command_buffer_occupancy = (size_t)(command_buffer->elements.size());
 
         if((command_buffer_occupancy - playhead) < sizeof(magik_command_header_t) / sizeof(uint32_t)) { return false; }
 
         magik_command_header_t header;
-        memcpy(&header, command_buffer->buffer.data() + playhead, sizeof(magik_command_header_t));
+        memcpy(&header, command_buffer->elements.data() + playhead, sizeof(magik_command_header_t));
         size_t command_chunks = header.size / sizeof(uint32_t);
 
         MAGIK_ASSERT((command_chunks == 0 || command_chunks < (command_buffer_occupancy - playhead)), "Out of bounds command bufffer read attempt !");
@@ -592,7 +628,7 @@ namespace magik
         return true;
     }
 
-    static void consume_command_buffer(command_context_t ctx, command_buffer_t* command_buffer)
+    static void consume_command_buffer(command_context_t ctx, base_cqs_buffer_t* command_buffer)
     {
         command_result_t apply_result; 
         command_element_t cmd_element;
@@ -600,14 +636,14 @@ namespace magik
         size_t playhead = 0;
         size_t command_offset = 0;
 
-        while(extract_command_element(command_buffer, cmd_element, playhead, command_offset)) { apply_result = cmd_element.apply(ctx, command_buffer->buffer.data() + command_offset); }
+        while(extract_command_element(command_buffer, cmd_element, playhead, command_offset)) { apply_result = cmd_element.apply(ctx, command_buffer->elements.data() + command_offset); }
 
-        command_buffer->buffer.clear();
+        command_buffer->elements.clear();
     }
 
     void consume_forward_command_buffer(command_context_t ctx)
     {
-        consume_command_buffer(ctx, ctx.command_streams.forward.read);
-        ctx.command_streams.forward.is_swap_ready.store(true, std::memory_order_release);
+        consume_command_buffer(ctx, ctx.cqs_streams.command.read);
+        ctx.cqs_streams.command.is_swap_ready.store(true, std::memory_order_release);
     }
 }
