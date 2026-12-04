@@ -1240,11 +1240,11 @@ typedef struct MAGIK_ALIGN8 magik_event_error_t
 // ##############################################
 // ### 11000 - 11999 Performance & statistics ###
 // ##############################################
-typedef struct MAGIK_ALIGN8 magik_event_contract_cycle_time_t
+typedef struct MAGIK_ALIGN8 magik_event_cycle_time_t
 {
     magik_event_header_t header;
     double time_ms;
-} magik_event_contract_cycle_time_t;
+} magik_event_cycle_time_t;
 
 typedef struct magik_cqs_event_union_t
 {
@@ -1254,9 +1254,24 @@ typedef struct magik_cqs_event_union_t
 
     union
     {
-        magik_event_contract_cycle_time_t magik_event_contract_cycle_time; 
+        // #######################################
+        // ### 10000 - 10999 Warnings & Errors ###
+        // #######################################
+        magik_event_warning_t magik_event_warning;
+        magik_event_error_t magik_event_error;
+
+        // ##############################################
+        // ### 11000 - 11999 Performance & statistics ### 
+        // ##############################################
+        magik_event_cycle_time_t magik_event_cycle_time; 
     } _union;
 } magik_cqs_event_union_t;
+
+/**
+* @brief This function should be used when creating the event union since it
+* sets initial values. 
+*/
+MAGIK_API magik_cqs_event_union_t magik_make_event_union();
 
 /**
 * @brief This is a SDL-Style function meant to simplify the command application process for the DCC. The intended use sees

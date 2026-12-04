@@ -20,7 +20,8 @@ namespace magik
     // General buffer types
     struct base_cqs_buffer_t
     {
-        uint32_t n_pushed_elements;
+        uint32_t n_pushed_elements = 0;
+        uint32_t cycles_since_resize = 0;
         std::vector<uint32_t> elements;
     };
 
@@ -54,12 +55,6 @@ namespace magik
         e_magik_activity_types& activity_type;
     };
 
-    struct command_result_t
-    {
-        e_magik_result_severity_types severity = MAGIK_RESULT_SEVERITY_NONE;
-        e_magik_result_types error = MAGIK_RESULT_SUCCESS;
-    };
-
     struct command_element_t
     {
         uint32_t id;
@@ -73,9 +68,34 @@ namespace magik
         uint32_t size;
     };
 
-    void push_command(base_cqs_buffer_t* command_buffer, const void* command);
+    template<typename T_header> void push_element(base_cqs_buffer_t* buffer, const void* element)
+    {
+        MAGIK_ASSERT(buffer && element, "Nullptr provided to push function");
+        MAGIK_ASSERT(reinterpret_cast<uintptr_t>(element) % alignof(uint32_t) == 0, "Packed element size is not alligned");
 
-    void push_event(base_cqs_buffer_t* event_buffer, const void* evt);
+        T_header header; 
+        memcpy(&header, element, sizeof(T_header));
+
+        const uint32_t* head = static_cast<const uint32_t*>(element);
+        size_t start = buffer->elements.size();
+
+        uint32_t current_size = buffer->elements.size();
+        buffer->elements.insert(buffer->elements.end(), head, head + header.size / sizeof(uint32_t));
+        uint32_t new_size = buffer->elements.size();
+        if(current_size != new_size)
+        { 
+            buffer->cycles_since_resize = 0; 
+        }
+        else
+        {
+            buffer->cycles_since_resize++;
+        }
+
+        header.global_sequence_slot = buffer->n_pushed_elements;
+        header.handle = 0;
+        buffer->n_pushed_elements++;
+        memcpy(buffer->elements.data() + start, &header, sizeof(magik_command_header_t));
+    }
 
     bool extract_event_element(base_cqs_buffer_t* event_buffer, event_element_t& evt, size_t& playhead, size_t& command_offset);
 

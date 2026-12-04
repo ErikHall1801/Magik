@@ -6,6 +6,7 @@
 #include "internal_error.h"
 #include "renderer.h"
 #include "host_trace_geodesic.h"
+#include "command.h"
 
 /**
 * [SECTION] Interop initialization
@@ -196,12 +197,20 @@ MAGIK_API magik_command_header_t magik_make_command_header(uint32_t type, uint32
     return {type, size, 0, 0};
 }
 
+MAGIK_API magik_cqs_event_union_t magik_make_event_union()
+{
+    magik_cqs_event_union_t u;
+    u.playhead = 0;
+    u.offset = 0;
+    return u;
+}
+
 MAGIK_API bool magik_cqs_poll_events(magik_render_manager_t manager, magik_cqs_event_union_t* event_union, e_magik_result_types* result)
 {
     if(!manager || !event_union) 
     {
-        *result = MAGIK_RESULT_INVALID_POINTER; 
-        return false; 
+        *result = MAGIK_RESULT_INVALID_POINTER;
+        return false;
     }
 
     magik::event_element_t evt{};
@@ -225,18 +234,20 @@ MAGIK_API bool magik_cqs_poll_events(magik_render_manager_t manager, magik_cqs_e
         manager->cqs_streams.event.is_swap_ready.store(true, std::memory_order_relaxed);
     }
 
+    *result = MAGIK_RESULT_SUCCESS;
     return r_;
 }
 
 MAGIK_API e_magik_result_types magik_cqs_push_command(magik_render_manager_t manager, const void* command)
 {
     if(!manager || !command) return MAGIK_RESULT_INVALID_POINTER;
-    magik::push_command(manager->cqs_streams.command.write, command);
+    magik::push_element<magik_command_header_t>(manager->cqs_streams.command.write, command);
     return MAGIK_RESULT_SUCCESS;
 }
 
 MAGIK_API e_magik_result_types magik_cqs_dispatch_command_buffer(magik_render_manager_t manager, bool* is_dispatched)
 {
+    if(!manager || !is_dispatched) return MAGIK_RESULT_INVALID_POINTER;
     *is_dispatched = magik::try_dispatch_cqs_buffer(manager->cqs_streams.command);
     return MAGIK_RESULT_SUCCESS;
 }

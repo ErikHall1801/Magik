@@ -38,7 +38,9 @@ namespace magik
         evt.command_header = cmd_header;
         evt.header = magik_event_header_t{MAGIK_EVENT_WARNING, sizeof(magik_event_warning_t), 0, 0};
         evt.warning_type = c;
-        push_event(ctx.cqs_streams.event.write, &evt);
+        evt.header.global_sequence_slot = ctx.cqs_streams.event.write->n_pushed_elements;
+        push_element<magik_event_header_t>(ctx.cqs_streams.event.write, &evt);
+        ctx.cqs_streams.event.write->n_pushed_elements++;
     }
 
     void error(command_context_t& ctx, const magik_command_header_t& cmd_header, e_magik_result_types c) 
@@ -47,7 +49,9 @@ namespace magik
         evt.command_header = cmd_header;
         evt.header = magik_event_header_t{MAGIK_EVENT_ERROR, sizeof(magik_event_error_t), 0, 0};
         evt.error_type = c;
-        push_event(ctx.cqs_streams.event.write, &evt);
+        evt.header.global_sequence_slot = ctx.cqs_streams.event.write->n_pushed_elements;
+        push_element<magik_event_header_t>(ctx.cqs_streams.event.write, &evt);
+        ctx.cqs_streams.event.write->n_pushed_elements++;
     }
 
     constexpr auto command_registry = std::to_array<command_element_t>
@@ -507,52 +511,15 @@ namespace magik
         return nullptr;
     }
 
-    void push_command(base_cqs_buffer_t* command_buffer, const void* cmd)
-    {
-        MAGIK_ASSERT(command_buffer && cmd, "Nullptr provided to push function");
-        MAGIK_ASSERT(reinterpret_cast<uintptr_t>(cmd) % alignof(uint32_t) == 0, "Packed element size is not alligned");
-
-        magik_command_header_t header;
-        memcpy(&header, cmd, sizeof(magik_command_header_t));
-
-        const command_element_t* element = find_command(header.type);
-        MAGIK_ASSERT(element, "Provided command was not found in the registry");
-        MAGIK_ASSERT(element->size == header.size, "Provided command size does not match registry");
-
-        const uint32_t* head = static_cast<const uint32_t*>(cmd);
-        size_t start = command_buffer->elements.size();
-
-        command_buffer->elements.insert(command_buffer->elements.end(), head, head + header.size / sizeof(uint32_t));
-
-        header.global_sequence_slot = command_buffer->n_pushed_elements;
-        header.handle = 0;
-        command_buffer->n_pushed_elements++;
-        memcpy(command_buffer->elements.data() + start, &header, sizeof(magik_command_header_t));
-    }
-
-    void push_event(base_cqs_buffer_t* event_buffer, const void* evt)
-    {
-        MAGIK_ASSERT(event_buffer && evt, "Nullptr provided to push function");
-        MAGIK_ASSERT(reinterpret_cast<uintptr_t>(evt) % alignof(uint32_t) == 0, "Packed element size is not alligned");
-
-        magik_event_header_t header;
-        memcpy(&header, evt, sizeof(magik_event_header_t));
-
-        const uint32_t* head = static_cast<const uint32_t*>(evt);
-        size_t start = event_buffer->elements.size();
-
-        event_buffer->elements.insert(event_buffer->elements.end(), head, head + header.size / sizeof(uint32_t));
-
-        header.global_sequence_slot = event_buffer->n_pushed_elements;
-        header.handle = 0;
-        event_buffer->n_pushed_elements++;
-        memcpy(event_buffer->elements.data() + start, &header, sizeof(magik_event_header_t));
-    }
-
     bool try_dispatch_cqs_buffer(base_cqs_double_buffer_t& double_buffer)
     {
         if(!double_buffer.is_swap_ready.load(std::memory_order_acquire)) return false;
         std::swap(double_buffer.read, double_buffer.write);
+        if(double_buffer.write->cycles_since_resize > 24) 
+        {
+            double_buffer.write->elements.shrink_to_fit(); 
+            double_buffer.write->cycles_since_resize = 0;
+        }
         double_buffer.is_swap_ready.store(false, std::memory_order_release);
         return true;
     }
@@ -592,6 +559,8 @@ namespace magik
         MAGIK_ASSERT(command_chunks > 0 && command_chunks <= remaining, "Out of bounds command buffer read attempt!");
 
         const command_element_t* entry = find_command(header.type);
+        MAGIK_ASSERT(entry, "Provided command was not found in the registry");
+        MAGIK_ASSERT(entry->size == header.size, "Provided command size does not match registry");
     
         cmd = *entry;
         command_offset = playhead;
