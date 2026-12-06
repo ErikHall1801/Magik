@@ -38,9 +38,8 @@ namespace magik
         evt.command_header = cmd_header;
         evt.header = magik_event_header_t{MAGIK_EVENT_WARNING, sizeof(magik_event_warning_t), 0, 0};
         evt.warning_type = c;
-        evt.header.global_sequence_slot = ctx.cqs_streams.event.write->n_pushed_elements;
+        evt.header.global_sequence_slot = ctx.cqs_streams.event.write->elements.size();
         push_element<magik_event_header_t>(ctx.cqs_streams.event.write, &evt);
-        ctx.cqs_streams.event.write->n_pushed_elements++;
     }
 
     void error(command_context_t& ctx, const magik_command_header_t& cmd_header, e_magik_result_types c) 
@@ -49,9 +48,8 @@ namespace magik
         evt.command_header = cmd_header;
         evt.header = magik_event_header_t{MAGIK_EVENT_ERROR, sizeof(magik_event_error_t), 0, 0};
         evt.error_type = c;
-        evt.header.global_sequence_slot = ctx.cqs_streams.event.write->n_pushed_elements;
+        evt.header.global_sequence_slot = ctx.cqs_streams.event.write->elements.size();
         push_element<magik_event_header_t>(ctx.cqs_streams.event.write, &evt);
-        ctx.cqs_streams.event.write->n_pushed_elements++;
     }
 
     constexpr auto command_registry = std::to_array<command_element_t>
@@ -585,5 +583,35 @@ namespace magik
     {
         consume_command_buffer(ctx, ctx.cqs_streams.command.read);
         ctx.cqs_streams.command.is_swap_ready.store(true, std::memory_order_release);
+    }
+
+    void release_cqs_borrow_registry(cqs_borrow_registry_t& borrow_registry)
+    {
+        for(auto [key, value] : borrow_registry.elements)
+        {
+            switch(value.memory_type)
+            {
+                case MAGIK_CQS_MEMORY_HOST:
+                {
+                    free(value._data);
+                    break;
+                }
+
+                case MAGIK_CQS_MEMORY_CUDA_HOST_PINNED:
+                {
+                    check_cuda_errors(cudaFreeHost(value._data));
+                    break;
+                }
+
+                case MAGIK_CQS_MEMORY_CUDA_UNIFIED:
+                case MAGIK_CQS_MEMORY_CUDA_DEVICE:
+                {
+                    check_cuda_errors(cudaFree(value._data));
+                    break;
+                }
+            }
+        }
+
+        borrow_registry.elements.clear();
     }
 }

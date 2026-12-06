@@ -876,7 +876,6 @@ typedef enum e_magik_cqs_command_types
 * the push function is called. Setting the global_sequence_slot
 * or handle manually will result in problems. 
 */
-
 typedef struct MAGIK_ALIGN8 magik_command_header_t
 {
     uint32_t type;
@@ -1264,7 +1263,7 @@ typedef struct magik_cqs_event_union_t
         // ### 11000 - 11999 Performance & statistics ### 
         // ##############################################
         magik_event_cycle_time_t magik_event_cycle_time; 
-    } _union;
+    } U;
 } magik_cqs_event_union_t;
 
 /**

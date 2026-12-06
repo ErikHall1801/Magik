@@ -224,7 +224,7 @@ MAGIK_API bool magik_cqs_poll_events(magik_render_manager_t manager, magik_cqs_e
         event_union->playhead = playhead;
         event_union->offset = offset;
         event_union->type = static_cast<e_magik_cqs_event_types>(evt.id);
-        memcpy(&event_union->_union, manager->cqs_streams.event.read->elements.data() + offset, evt.size);
+        memcpy(&event_union->U, manager->cqs_streams.event.read->elements.data() + offset, evt.size);
     }
     else
     {

@@ -252,6 +252,7 @@ namespace magik
         device_mem_arena* wavefront_buffer_arena;
         cudaStream_t user_stream;
         e_magik_manager_display_types display_type;
+        cqs_borrow_registry_t& borrow_registry;
 
         static MAGIK_HOST release_t create(magik_render_manager* manager)
         {
@@ -260,7 +261,8 @@ namespace magik
                 manager->framebuffer_swapchain,
                 &manager->wavefront_buffer.arena,
                 static_cast<cudaStream_t>(manager->cuda_stream),
-                manager->display_type
+                manager->display_type,
+                manager->cqs_streams.borrow_registry
             };
         }
     };
@@ -269,6 +271,7 @@ namespace magik
     {
         release_framebuffer_swapchain(args.framebuffer_swapchain, args.display_type);
         release_wavefront_buffer(args.wavefront_buffer_arena, args.user_stream);
+        release_cqs_borrow_registry(args.borrow_registry);
     }
 
     void run(magik_render_manager* manager)

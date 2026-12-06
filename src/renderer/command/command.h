@@ -13,6 +13,7 @@
 #include <type_traits>
 #include <atomic>
 #include <memory>
+#include <unordered_map>
 #include <vector>
 
 namespace magik
@@ -20,7 +21,6 @@ namespace magik
     // General buffer types
     struct base_cqs_buffer_t
     {
-        uint32_t n_pushed_elements = 0;
         uint32_t cycles_since_resize = 0;
         std::vector<uint32_t> elements;
     };
@@ -33,8 +33,37 @@ namespace magik
         base_cqs_buffer_t* write = nullptr;
     };
 
+    typedef enum e_magik_cqs_memory_types
+    {
+        MAGIK_CQS_MEMORY_HOST = 0,
+        MAGIK_CQS_MEMORY_CUDA_HOST_PINNED = 2,
+        MAGIK_CQS_MEMORY_CUDA_UNIFIED = 3,
+        MAGIK_CQS_MEMORY_CUDA_DEVICE = 4, // This is where framebuffers will go through, then the DCC can use OpenGL interops. 
+    } e_magik_cqs_memory_types;
+
+    typedef enum e_magik_cqs_borrow_state_types
+    {
+        MAGIK_CQS_BORROWED = 0,
+        MAGIK_CQS_RETURNED = 1
+    } e_magik_cqs_borrow_state_types;
+
+    struct cqs_borrow_registry_element_t
+    {
+        e_magik_cqs_memory_types memory_type;
+        e_magik_cqs_borrow_state_types state_type;
+        uint64_t _user_data;
+        void* _data = nullptr;
+        size_t _size = 0;
+    };
+
+    struct cqs_borrow_registry_t
+    {
+        std::unordered_map<uint64_t, cqs_borrow_registry_element_t> elements;
+    };
+
     struct cqs_streams_t
     {
+        cqs_borrow_registry_t borrow_registry; // The memory Magik borrowed to the DCC
         base_cqs_double_buffer_t command;// DCC -> Magik
         base_cqs_double_buffer_t event;  // Magik <- DCC
     };
@@ -91,9 +120,7 @@ namespace magik
             buffer->cycles_since_resize++;
         }
 
-        header.global_sequence_slot = buffer->n_pushed_elements;
         header.handle = 0;
-        buffer->n_pushed_elements++;
         memcpy(buffer->elements.data() + start, &header, sizeof(magik_command_header_t));
     }
 
@@ -102,4 +129,6 @@ namespace magik
     bool try_dispatch_cqs_buffer(base_cqs_double_buffer_t& double_buffer);
 
     void consume_forward_command_buffer(command_context_t ctx);
+
+    void release_cqs_borrow_registry(cqs_borrow_registry_t& borrow_registry);
 }
