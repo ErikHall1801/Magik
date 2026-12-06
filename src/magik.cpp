@@ -176,6 +176,8 @@ MAGIK_API magik_cqs_event_union_t magik_make_event_union()
 
 MAGIK_API bool magik_cqs_poll_events(magik_render_manager_t manager, magik_cqs_event_union_t* event_union, e_magik_result_types* result)
 {
+    if(result == nullptr) return false;
+
     if(!manager || !event_union) 
     {
         *result = MAGIK_RESULT_INVALID_POINTER;
@@ -193,6 +195,7 @@ MAGIK_API bool magik_cqs_poll_events(magik_render_manager_t manager, magik_cqs_e
         event_union->playhead = playhead;
         event_union->offset = offset;
         event_union->type = static_cast<e_magik_cqs_event_types>(evt.id);
+        MAGIK_ASSERT(sizeof(event_union->U) >= evt.size, "Events cannot be larger than the union !");
         memcpy(&event_union->U, manager->cqs_streams.event.read->elements.data() + offset, evt.size);
     }
     else
@@ -200,7 +203,7 @@ MAGIK_API bool magik_cqs_poll_events(magik_render_manager_t manager, magik_cqs_e
         event_union->playhead = 0;
         event_union->offset = 0;
         manager->cqs_streams.event.read->elements.clear();
-        manager->cqs_streams.event.is_swap_ready.store(true, std::memory_order_relaxed);
+        manager->cqs_streams.event.is_swap_ready.store(true, std::memory_order_release);
     }
 
     *result = MAGIK_RESULT_SUCCESS;

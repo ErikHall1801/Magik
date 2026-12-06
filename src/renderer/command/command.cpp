@@ -724,7 +724,8 @@ namespace magik
         auto iter = borrow_registry.elements.find(session_handle);
         if(iter == borrow_registry.elements.end()) return false;
         auto value = iter->second;
-        release_cqs_borrow_registry_element_memory(value.memory_type, &value._data);
+        release_cqs_borrow_registry_element_memory(value.memory_type, value._data);
+        borrow_registry.elements.erase(iter);
         return true;
     }
 
@@ -732,7 +733,7 @@ namespace magik
     {
         for(auto [key, value] : borrow_registry.elements)
         {
-            MAGIK_ASSERT(release_cqs_borrow_registry_element_by_session_handle(borrow_registry, key), "Unknown key found in borrow registry !");
+            release_cqs_borrow_registry_element_memory(value.memory_type, value._data);
         }
 
         borrow_registry.elements.clear();

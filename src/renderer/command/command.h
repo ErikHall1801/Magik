@@ -96,9 +96,9 @@ namespace magik
         const uint32_t* head = static_cast<const uint32_t*>(element);
         size_t start = buffer->elements.size();
 
-        uint32_t current_size = buffer->elements.size();
+        uint32_t current_size = buffer->elements.capacity();
         buffer->elements.insert(buffer->elements.end(), head, head + header.size / sizeof(uint32_t));
-        uint32_t new_size = buffer->elements.size();
+        uint32_t new_size = buffer->elements.capacity();
         if(current_size != new_size)
         { 
             buffer->cycles_since_resize = 0; 
@@ -108,8 +108,7 @@ namespace magik
             buffer->cycles_since_resize++;
         }
 
-        header.user_handle = 0;
-        memcpy(buffer->elements.data() + start, &header, sizeof(magik_command_header_t));
+        memcpy(buffer->elements.data() + start, &header, sizeof(T_header));
     }
 
     bool extract_event_element(base_cqs_buffer_t* event_buffer, event_element_t& evt, size_t& playhead, size_t& command_offset);
