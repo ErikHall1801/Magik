@@ -1208,15 +1208,25 @@ typedef enum e_magik_cqs_event_types
     * @brief Simple contracts are those for which the payload, the data spinning
     * in the CCS, fits into the command itself. 
     */
-    MAGIK_EVENT_CYCLE_TIME = 11000
+    MAGIK_EVENT_CYCLE_TIME = 11000,
+
+    // ############################
+    // ### 11999 - 12999 Memory ###
+    // ############################
+    /**
+    * @brief A generic event which Magik triggers when user provided memory is no 
+    * longer needed by the API. It returns the user provided handle such that the 
+    * DCC can free the allocated memory. 
+    */
+    MAGIK_EVENT_RELEASE_USER_HANDLE = 11999
 } e_magik_cqs_event_types;
 
 typedef struct MAGIK_ALIGN8 magik_event_header_t
 {
     uint32_t type;
     uint32_t size; // Size of the whole struct, including the header
-    uint32_t global_sequence_slot;
-    uint64_t handle; 
+    uint64_t global_sequence_slot;
+    uint64_t user_handle;
 } magik_event_header_t;
 
 // #######################################
@@ -1245,6 +1255,15 @@ typedef struct MAGIK_ALIGN8 magik_event_cycle_time_t
     double time_ms;
 } magik_event_cycle_time_t;
 
+// ############################
+// ### 11999 - 12999 Memory ###
+// ############################
+typedef struct MAGIK_ALIGN8 magik_event_release_user_handle_t
+{
+    magik_event_header_t header;
+    void* _data;
+} magik_event_release_user_handle_t;
+
 typedef struct magik_cqs_event_union_t
 {
     e_magik_cqs_event_types type;
@@ -1260,9 +1279,14 @@ typedef struct magik_cqs_event_union_t
         magik_event_error_t magik_event_error;
 
         // ##############################################
-        // ### 11000 - 11999 Performance & statistics ### 
+        // ### 11000 - 11999 Performance & statistics ###
         // ##############################################
         magik_event_cycle_time_t magik_event_cycle_time; 
+
+        // ############################
+        // ### 11999 - 12999 Memory ###
+        // ############################
+        magik_event_release_user_handle_t magik_event_release_user_handle;
     } U;
 } magik_cqs_event_union_t;
 
