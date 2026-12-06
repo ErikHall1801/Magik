@@ -142,12 +142,19 @@ MAGIK_API e_magik_result_types magik_render_manager_destroy(magik_render_manager
 * [SECTION] OpenGL CUDA interop
 */
 
-/**
-* @brief Transfers a CUDA device pointer to a GL buffer provided by the dcc. 
-*/
-MAGIK_API e_magik_result_types magik_map_cuda_to_opengl_buffer(const uint32_t x_resolution, const uint32_t y_resolution, const uint32_t channels, void** cuda_resource, float* d_ptr)
+MAGIK_API e_magik_result_types magik_gl_register_buffer(uint32_t gl_buffer_id, void** cuda_resource)
 {
-    return magik::map_cuda_to_opengl_buffer(x_resolution, y_resolution, channels, cuda_resource, d_ptr);
+    return magik::gl_register_buffer(gl_buffer_id, cuda_resource);
+}
+
+MAGIK_API e_magik_result_types magik_gl_unregister_buffer(void** cuda_resource)
+{
+    return magik::gl_unregister_buffer(cuda_resource);
+}
+
+MAGIK_API e_magik_result_types magik_gl_map_cuda_resource(void* cuda_resource, const void* d_ptr, size_t size_of_buffer)
+{
+    return magik::map_cuda_to_opengl_buffer(cuda_resource, d_ptr, size_of_buffer);
 }
 
 
@@ -156,7 +163,7 @@ MAGIK_API e_magik_result_types magik_map_cuda_to_opengl_buffer(const uint32_t x_
 * [SECTION] Relativity
 */
 
-MAGIK_API e_magik_result_types magik_trace_geodesic(magik_trace_geodesic_container_t* container, magik_trace_geodesic_inital_conditions_t initial_conditions, magik_trace_geodesic_metric_parameters_t metric_parameters, magik_trace_geodesic_integrator_parameters_t integrator_parameters)
+MAGIK_API e_magik_result_types magik_trace_geodesic(magik_trace_geodesic_container_t* container, magik_trace_geodesic_initial_conditions_t initial_conditions, magik_trace_geodesic_metric_parameters_t metric_parameters, magik_trace_geodesic_integrator_parameters_t integrator_parameters)
 {
     if(!container || !container->steps) return MAGIK_RESULT_INVALID_POINTER;
 

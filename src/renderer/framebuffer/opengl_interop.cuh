@@ -10,5 +10,9 @@ namespace magik
 
     e_magik_result_types get_opengl_info();
 
-    e_magik_result_types map_cuda_to_opengl_buffer(const uint32_t x_resolution, const uint32_t y_resolution, const uint32_t channels, void** cuda_resource, float* d_ptr);
+    e_magik_result_types gl_register_buffer(uint32_t gl_buffer_id, void** cuda_resource);
+
+    e_magik_result_types gl_unregister_buffer(void** cuda_resource);
+
+    e_magik_result_types map_cuda_to_opengl_buffer(void* cuda_resource, const void* d_ptr, size_t size_of_buffer);
 }

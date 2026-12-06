@@ -127,30 +127,6 @@ typedef enum e_magik_result_types // Rename to MAGIK_RESULT_ We also need to cul
 
 
 /**
-* [SECTION] Interops initialization
-*/
-
-/**
-* @brief Signature of an OpenGL loader function, for example glfwGetProcAddress.
-*/
-typedef void* (*magik_gl_loader_proc)(const char* name);
-
-/**
-* @brief Loads Magiks OpenGL entry points. 
-* 
-* @param [in] loader A function which returns the address of a named OpenGL entry point.
-*
-* @return MAGIK_SUCCESS, MAGIK_ERROR_INVALID_POINTER, MAGIK_ERROR_GL_LOADER_FAILED
-*
-* @warning Magik links its own copy of the OpenGL loader, so the host application loading OpenGL for itself does not load Magiks. 
-* Call  this once, with the OpenGL context current on the calling thread, before magik_get_system_Info() or any 
-* MAGIK_AOV_CONFIG_OPENGL_INTEROP framebuffer. 
-*/
-MAGIK_API e_magik_result_types magik_gl_init(magik_gl_loader_proc loader);
-
-
-
-/**
 * [SECTION] Info
 */
 
@@ -225,7 +201,7 @@ MAGIK_API e_magik_result_types magik_render_manager_create(magik_render_manager_
 /**
 * @brief TEMP !!! All this does is stop the render thread and call .join(). 
 */
-MAGIK_API e_magik_result_types magik_render_manager_destroy(magik_render_manager_t mananger);
+MAGIK_API e_magik_result_types magik_render_manager_destroy(magik_render_manager_t manager);
 
 
 
@@ -344,15 +320,43 @@ MAGIK_API e_magik_result_types magik_destroy_renderer_statistics(magik_renderer_
 
 
 
-
 /**
 * [SECTION] OpenGL CUDA interop
 */
 
 /**
+* @brief Signature of an OpenGL loader function, for example glfwGetProcAddress.
+*/
+typedef void* (*magik_gl_loader_proc)(const char* name);
+
+/**
+* @brief Loads Magiks OpenGL entry points. 
+* 
+* @param [in] loader A function which returns the address of a named OpenGL entry point.
+*
+* @return MAGIK_SUCCESS, MAGIK_ERROR_INVALID_POINTER, MAGIK_ERROR_GL_LOADER_FAILED
+*
+* @warning Magik links its own copy of the OpenGL loader, so the host application loading OpenGL for itself does not load Magiks. 
+* Call  this once, with the OpenGL context current on the calling thread, before magik_get_system_Info() or any 
+* MAGIK_AOV_CONFIG_OPENGL_INTEROP framebuffer. 
+*/
+MAGIK_API e_magik_result_types magik_gl_init(magik_gl_loader_proc loader);
+
+/**
+* @brief 
+*/
+MAGIK_API e_magik_result_types magik_gl_register_buffer(uint32_t gl_buffer_id, void** cuda_resource);
+
+/**
+* @brief 
+*/
+MAGIK_API e_magik_result_types magik_gl_unregister_buffer(void** cuda_resource);
+
+/**
 * @brief Transfers a CUDA device pointer to a GL buffer provided by the dcc. 
 */
-MAGIK_API e_magik_result_types magik_map_cuda_to_opengl_buffer(const uint32_t x_resolution, const uint32_t y_resolution, const uint32_t channels, void** cuda_resource, float* d_ptr);
+MAGIK_API e_magik_result_types magik_gl_map_cuda_resource(void* cuda_resource, const void* d_ptr, size_t size_of_buffer);
+
 
 
 /**
@@ -389,7 +393,7 @@ typedef struct magik_trace_geodesic_integrator_parameters_t
     float integrator_relative_error_tolerance;
 } magik_trace_geodesic_integrator_parameters_t;
 
-typedef struct magik_trace_geodesic_inital_conditions_t
+typedef struct magik_trace_geodesic_initial_conditions_t
 {
     e_magik_test_particle_types test_particle_type;
 
@@ -406,7 +410,7 @@ typedef struct magik_trace_geodesic_inital_conditions_t
     float local_proper_velocity_z;
 
     float massive_particle_speed;
-} magik_trace_geodesic_inital_conditions_t;
+} magik_trace_geodesic_initial_conditions_t;
 
 typedef struct magik_trace_geodesic_step_t
 {
@@ -432,7 +436,7 @@ typedef struct magik_trace_geodesic_container_t
 * @warning Magik does not allocate the memory requiered to store the geodesic. The user is responsible for providing the host memory and 
 * correctly indicate the number of available slots. This function runs on the caller thread and is not async. 
 */
-MAGIK_API e_magik_result_types magik_trace_geodesic(magik_trace_geodesic_container_t* container, magik_trace_geodesic_inital_conditions_t initial_conditions, magik_trace_geodesic_metric_parameters_t metric_parameters, magik_trace_geodesic_integrator_parameters_t integrator_parameters);
+MAGIK_API e_magik_result_types magik_trace_geodesic(magik_trace_geodesic_container_t* container, magik_trace_geodesic_initial_conditions_t initial_conditions, magik_trace_geodesic_metric_parameters_t metric_parameters, magik_trace_geodesic_integrator_parameters_t integrator_parameters);
 
 
 
