@@ -90,6 +90,7 @@ typedef enum e_magik_result_types // Rename to MAGIK_RESULT_ We also need to cul
     MAGIK_RESULT_OUT_OF_BOUNDS_COMMAND_BUFFER_READ = 405,
     MAGIK_RESULT_COMMAND_SIZE_MISMATCH = 406,
     MAGIK_RESULT_INVALID_COMMAND = 407,
+    MAGIK_RESULT_UNKNOWN_SESSION_HANDLE = 408,
 
     // General rendering 500 - 599
 
@@ -108,6 +109,8 @@ typedef enum e_magik_result_types // Rename to MAGIK_RESULT_ We also need to cul
     MAGIK_RESULT_AOV_ALLOCATED_BEFORE_INITIALIZATION = 901,
     MAGIK_RESULT_AOV_SWAPCHAIN_NOT_INITALIZED = 902,
     MAGIK_RESULT_AOV_HEADLESS_CONFIG_MUST_BE_HOST = 903,
+    MAGIK_RESULT_UNKNOWN_AOV_NAME = 904,
+    MAGIK_RESULT_AOV_NAME_COLLISION = 905,
 
     // Interops 1000 - 1099
     MAGIK_RESULT_GL_LOADER_FAILED = 1000, // 
@@ -189,26 +192,6 @@ MAGIK_API e_magik_result_types magik_get_version(uint32_t* major, uint32_t* mino
 */
 
 /**
-* @brief Available display modes for a Magik instance. 
-* 
-* When MAGIK_DISPLAY_SWAPCHAIN is selected Magiks worker thread will automatically create a three frame swapchain. By default the 
-* swapchain contains no layers. These have to be added using the command queue systems magik_command_add_aov_t command. In order to 
-* access the front buffer the user has to create and configure a framebuffer using magik_configure_aov_framebuffer. Then the user 
-* has to create an AOV container matching theor chosen config, for example magik_aov_container_config_opengl_interop_t. The user can 
-* then fetch the front buffer using magik_aov_fetch and extract a specific buffer using the matching magik_aov_config_XXX_extract() 
-* function. 
-* 
-* If MAGIK_DISPLAY_HEADLESS is chosen Magik will not create a swapchain. The function magik_aov_fetch cannot be called in this mode. 
-* Instead, the user has to user magik_aov_fetch_render_framebuffer(). The extract functions, which only extract a given configuration 
-* from the framebuffer, remain valid even in headless mode. 
-*/
-typedef enum e_magik_manager_display_types
-{
-    MAGIK_DISPLAY_SWAPCHAIN = 0,
-    MAGIK_DISPLAY_HEADLESS = 1
-} e_magik_manager_display_types;
-
-/**
 * @brief Descriptor for a Magik instance
 * 
 * @param display_type The managers display configuration
@@ -219,11 +202,8 @@ typedef enum e_magik_manager_display_types
 */
 typedef struct magik_manager_descriptor_t
 {
-    e_magik_manager_display_types display_type;
-
     uint32_t user_device_id;
     void* user_stream;
-
 } magik_manager_descriptor_t;
 
 /**
@@ -609,6 +589,14 @@ MAGIK_API e_magik_result_types magik_trace_geodesic(magik_trace_geodesic_contain
     #define MAGIK_ALIGN8
 #endif 
 
+typedef enum e_magik_cqs_memory_types
+{
+    MAGIK_CQS_MEMORY_HOST = 0,
+    MAGIK_CQS_MEMORY_CUDA_HOST_PINNED = 2,
+    MAGIK_CQS_MEMORY_CUDA_UNIFIED = 3,
+    MAGIK_CQS_MEMORY_CUDA_DEVICE = 4
+} e_magik_cqs_memory_types;
+
 /**
 * @brief The list of all commands the DCC can send to Magik. These commands are of the "fire and forget" type, once send Magik will
 * execute the command but not send a response, unless there has been a problem in which case a response will be send as a notification
@@ -645,6 +633,33 @@ typedef enum e_magik_cqs_command_types
     * @brief Delete AOV
     */
     MAGIK_COMMAND_REMOVE_AOV = 1004,
+
+    /**
+    * @brief This command instructs Magik to release the memory 
+    * associated with a previously returned handle from the event
+    * stream. 
+    * The DCC does not have to manually free all memory blocks it
+    * allocated through commands. Magik tracks all allocations 
+    * internally and will release them automatically upon shutdown. 
+    */
+    MAGIK_COMMAND_RELEASE_SESSION_HANDLE = 1005,
+
+    /**
+    * @brief Requests the current renderbuffer to be sent 
+    * back over the CQS event stream. 
+    * The associated struct contains the field "session_handle"
+    * which allows the DCC to reuse allocated memory. When the 
+    * handle is 0 Magik will allocate a new block of memory for 
+    * the command, then generate a none zero handle for it. This
+    * handle uniqely identifies a block of memory Magik allocated
+    * for the DCC. When the DCC sends this command again and uses
+    * the handle returned by the associated event, Magik will reuse
+    * the already alloacted memory (or potentially realloc). 
+    * 
+    * The DCC can create a swapchain using the CQS by resubmitting 
+    * this command with the desired handle. 
+    */
+    MAGIK_COMMAND_SUBMIT_RENDERBUFFER = 1006,
 
 
 
@@ -840,7 +855,6 @@ typedef enum e_magik_cqs_command_types
     // ########################
     // ### 7000-7999 Render ###
     // ########################
-
     /**
     * @brief The number of samples evaluated before Magik automatically
     * changes state to "IDLE". Note, "0" samples does not mean "infinite".
@@ -880,8 +894,7 @@ typedef struct MAGIK_ALIGN8 magik_command_header_t
 {
     uint32_t type;
     uint32_t size; // Size of the whole struct, including the header
-    uint32_t global_sequence_slot;
-    uint64_t handle; 
+    uint64_t user_handle;
 } magik_command_header_t;
 
 /**
@@ -921,6 +934,20 @@ typedef struct MAGIK_ALIGN8 magik_command_remove_aov_t
     uint32_t length_of_name;
     char name[200];
 } magik_command_remove_aov_t;
+
+typedef struct MAGIK_ALIGN8 magik_command_release_session_handle_t
+{
+    magik_command_header_t header;
+    uint64_t session_handle; 
+} magik_command_release_session_handle_t;
+
+typedef struct MAGIK_ALIGN8 magik_command_submit_renderbuffer_t
+{
+    magik_command_header_t header;
+    uint64_t session_handle; 
+    e_magik_cqs_memory_types memory_type;
+    char name[100];
+} magik_command_submit_renderbuffer_t;
 
 // ################################
 // ### 2000-2999 Built-in tests ###
@@ -1211,21 +1238,22 @@ typedef enum e_magik_cqs_event_types
     MAGIK_EVENT_CYCLE_TIME = 11000,
 
     // ############################
-    // ### 11999 - 12999 Memory ###
+    // ### 12000 - 12999 Memory ###
     // ############################
     /**
     * @brief A generic event which Magik triggers when user provided memory is no 
     * longer needed by the API. It returns the user provided handle such that the 
     * DCC can free the allocated memory. 
     */
-    MAGIK_EVENT_RELEASE_USER_HANDLE = 11999
+    MAGIK_EVENT_RELEASE_USER_MEMORY = 12000,
+
+    MAGIK_EVENT_RENDERBUFFER_SUBMISSION = 12001
 } e_magik_cqs_event_types;
 
 typedef struct MAGIK_ALIGN8 magik_event_header_t
 {
     uint32_t type;
     uint32_t size; // Size of the whole struct, including the header
-    uint64_t global_sequence_slot;
     uint64_t user_handle;
 } magik_event_header_t;
 
@@ -1258,11 +1286,23 @@ typedef struct MAGIK_ALIGN8 magik_event_cycle_time_t
 // ############################
 // ### 11999 - 12999 Memory ###
 // ############################
-typedef struct MAGIK_ALIGN8 magik_event_release_user_handle_t
+typedef struct MAGIK_ALIGN8 magik_event_release_user_memory_t
 {
     magik_event_header_t header;
     void* _data;
-} magik_event_release_user_handle_t;
+} magik_event_release_user_memory_t;
+
+typedef struct MAGIK_ALIGN8 magik_event_renderbuffer_submission_t
+{
+    magik_event_header_t header;
+    uint64_t session_handle;
+    uint64_t x_resolution;
+    uint64_t y_resolution;
+    uint64_t channels;
+    uint64_t data_size;
+    const void* _data;
+    uint32_t memory_type; // True type is e_magik_cqs_memory_types
+} magik_event_renderbuffer_submission_t;
 
 typedef struct magik_cqs_event_union_t
 {
@@ -1286,7 +1326,8 @@ typedef struct magik_cqs_event_union_t
         // ############################
         // ### 11999 - 12999 Memory ###
         // ############################
-        magik_event_release_user_handle_t magik_event_release_user_handle;
+        magik_event_release_user_memory_t magik_event_release_user_memory;
+        magik_event_renderbuffer_submission_t magik_event_renderbuffer_submission;
     } U;
 } magik_cqs_event_union_t;
 

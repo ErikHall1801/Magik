@@ -5,8 +5,7 @@ namespace magik
     struct initialize_t
     {
         magik_render_manager::pending_t& pending_policies;
-        framebuffer_swapchain_t& swapchain;
-
+        cqs_borrow_registry_t& borrow_registry;
         e_magik_manager_status_types& worker_status;
         e_magik_result_types& worker_status_reason;
 
@@ -19,7 +18,7 @@ namespace magik
             return
             {
                 manager->pending,
-                manager->framebuffer_swapchain,
+                manager->cqs_streams.borrow_registry,
                 manager->status.type,
                 manager->status.reason,
                 manager->cuda_device,
@@ -30,11 +29,11 @@ namespace magik
 
     static MAGIK_HOST void initialize(initialize_t args)
     {
-        initialize_framebuffer_swapchain(args.swapchain);
-
         args.pending_policies.framebuffer = MAGIK_FRAMEBUFFER_UPDATE_POLICY_REALLOC_RENDERBUFFER;
         args.pending_policies.wavefront = MAGIK_WAVEFRONT_UPDATE_POLICY_REALLOC;
         args.pending_policies.color_pipeline = MAGIK_COLOR_PIPELINE_UPDATE_POLICY_STRICT;
+
+        args.borrow_registry.rng.seed();
 
         args.worker_status = MAGIK_STATUS_0;
         args.worker_status_reason = MAGIK_RESULT_SUCCESS;
@@ -49,29 +48,29 @@ namespace magik
         e_magik_manager_status_types& mgr_status;
         e_magik_result_types& mgr_status_reason;
         cqs_streams_t& mgr_cqs_stream;
-        framebuffer_swapchain_t& mgr_framebuffer_swapchain;
+        render_framebuffer_t& mgr_render_framebuffer;
         stage_t& mgr_stage;
-        e_magik_framebuffer_update_policy_types& framebuffer_update_policy;
+        e_magik_render_framebuffer_update_policy_types& framebuffer_update_policy;
         e_magik_wavefront_buffer_update_policy_types& wavefront_update_policy;
         e_magik_color_pipeline_update_policy_types& color_pipeline_update_policy;
         magik_render_manager::activity_t& mgr_activity;
 
         static MAGIK_HOST process_command_buffers_t create(magik_render_manager* manager)
         {
-            process_command_buffers_t result{manager->status.type, manager->status.reason, manager->cqs_streams, manager->framebuffer_swapchain, manager->stage, manager->pending.framebuffer, manager->pending.wavefront, manager->pending.color_pipeline, manager->activity};
+            process_command_buffers_t result{manager->status.type, manager->status.reason, manager->cqs_streams, manager->render_framebuffer, manager->stage, manager->pending.framebuffer, manager->pending.wavefront, manager->pending.color_pipeline, manager->activity};
             return result;
         }
     };
 
     static MAGIK_HOST void process_command_buffers(process_command_buffers_t args)
     {
-        command_context_t ctx{args.framebuffer_update_policy, args.wavefront_update_policy, args.color_pipeline_update_policy, args.mgr_status, args.mgr_status_reason, args.mgr_cqs_stream, args.mgr_framebuffer_swapchain, args.mgr_stage, args.mgr_activity.type};
+        command_context_t ctx{args.framebuffer_update_policy, args.wavefront_update_policy, args.color_pipeline_update_policy, args.mgr_status, args.mgr_status_reason, args.mgr_cqs_stream, args.mgr_render_framebuffer, args.mgr_stage, args.mgr_activity.type};
         consume_forward_command_buffer(ctx);
     }
 
     struct apply_update_policy_t
     {
-        update_framebuffer_swapchain_t framebuffer;
+        update_render_framebuffer_t framebuffer;
         update_wavefront_buffer_t wavefront;
         update_color_pipeline_t color_pipeline;
 
@@ -82,7 +81,7 @@ namespace magik
                 .framebuffer =
                 {
                     .update_policy = manager->pending.framebuffer,
-                    .framebuffer_swapchain = manager->framebuffer_swapchain,
+                    .render_framebuffer = manager->render_framebuffer,
                     .x_resolution_target = manager->stage.optical_system_settings.x_resolution,
                     .y_resolution_target = manager->stage.optical_system_settings.y_resolution,
                 },
@@ -109,7 +108,7 @@ namespace magik
 
     static MAGIK_HOST void apply_update_policy(apply_update_policy_t args)
     {
-        update_framebuffer_swapchain(args.framebuffer);
+        update_render_framebuffer(args.framebuffer);
         update_wavefront_buffer(args.wavefront);
         update_color_pipeline(args.color_pipeline);
     }
@@ -188,7 +187,6 @@ namespace magik
         wavefront_buffer_t& wavefront_buffer;
         cudaStream_t user_stream;
         magik_render_manager::activity_t m_activity;
-        e_magik_manager_display_types display_type;
         render_settings_t& render_settings;
         color_settings_t& color_settings;
         color_pipeline_descriptor_t& color_pipeline_descriptor;
@@ -197,11 +195,11 @@ namespace magik
 
         static MAGIK_HOST splat_to_renderbuffer_t create(magik_render_manager* manager)
         {
-            auto temp = manager->framebuffer_swapchain.render_framebuffer.collection.find("test");
+            auto temp = manager->render_framebuffer.aov_collection.find("beauty");
 
             float* d_ptr = nullptr;
 
-            if(temp != manager->framebuffer_swapchain.render_framebuffer.collection.end())
+            if(temp != manager->render_framebuffer.aov_collection.end())
             {
                 d_ptr = temp->second.d_data;
             }
@@ -211,7 +209,6 @@ namespace magik
                 .wavefront_buffer = manager->wavefront_buffer,
                 .user_stream = static_cast<cudaStream_t>(manager->cuda_stream),
                 .m_activity = manager->activity,
-                .display_type = manager->display_type,
                 .render_settings = manager->stage.render_settings,
                 .color_settings = manager->stage.color_settings,
                 .color_pipeline_descriptor = manager->color_pipeline_descriptor,
@@ -223,7 +220,7 @@ namespace magik
 
     static MAGIK_HOST void splat_to_renderbuffer(splat_to_renderbuffer_t args)
     {
-        if(args.display_type == MAGIK_DISPLAY_HEADLESS && args.m_activity.type == MAGIK_RENDERING) return;
+        if(args.m_activity.type != MAGIK_RENDERING) return;
 
         launch_kernel_splat_to_renderbuffer_sync(args.wavefront_buffer, args.user_stream, args.render_settings, args.color_settings, args.color_pipeline_descriptor, args.x_sample, args.d_renderbuffer);
     }
@@ -248,20 +245,18 @@ namespace magik
 
     struct release_t
     {
-        framebuffer_swapchain_t& framebuffer_swapchain;
+        render_framebuffer_t& render_framebuffer;
         device_mem_arena* wavefront_buffer_arena;
         cudaStream_t user_stream;
-        e_magik_manager_display_types display_type;
         cqs_borrow_registry_t& borrow_registry;
 
         static MAGIK_HOST release_t create(magik_render_manager* manager)
         {
             return
             {
-                manager->framebuffer_swapchain,
+                manager->render_framebuffer,
                 &manager->wavefront_buffer.arena,
                 static_cast<cudaStream_t>(manager->cuda_stream),
-                manager->display_type,
                 manager->cqs_streams.borrow_registry
             };
         }
@@ -269,7 +264,7 @@ namespace magik
 
     static MAGIK_HOST void release(release_t args)
     {
-        release_framebuffer_swapchain(args.framebuffer_swapchain, args.display_type);
+        release_render_framebuffer(args.render_framebuffer);
         release_wavefront_buffer(args.wavefront_buffer_arena, args.user_stream);
         release_cqs_borrow_registry(args.borrow_registry);
     }

@@ -30,8 +30,7 @@ struct magik_render_manager
 
     // DCC <-> worker
     magik::cqs_streams_t cqs_streams;
-    magik::framebuffer_swapchain_t framebuffer_swapchain;
-    e_magik_manager_display_types display_type;
+    magik::render_framebuffer_t render_framebuffer; // TBR
 
     // Worker only
     magik::stage_t stage;
@@ -52,7 +51,7 @@ struct magik_render_manager
 
     struct pending_t
     {
-        magik::e_magik_framebuffer_update_policy_types framebuffer;
+        magik::e_magik_render_framebuffer_update_policy_types framebuffer;
         magik::e_magik_wavefront_buffer_update_policy_types wavefront;
         magik::e_magik_color_pipeline_update_policy_types color_pipeline;
     } pending;

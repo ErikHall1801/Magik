@@ -15,6 +15,7 @@
 #include <memory>
 #include <unordered_map>
 #include <vector>
+#include <random>
 
 namespace magik
 {
@@ -33,33 +34,20 @@ namespace magik
         base_cqs_buffer_t* write = nullptr;
     };
 
-    typedef enum e_magik_cqs_memory_types
-    {
-        MAGIK_CQS_MEMORY_HOST = 0,
-        MAGIK_CQS_MEMORY_CUDA_HOST_PINNED = 2,
-        MAGIK_CQS_MEMORY_CUDA_UNIFIED = 3,
-        MAGIK_CQS_MEMORY_CUDA_DEVICE = 4, // This is where framebuffers will go through, then the DCC can use OpenGL interops. 
-    } e_magik_cqs_memory_types;
-
-    typedef enum e_magik_cqs_borrow_state_types
-    {
-        MAGIK_CQS_BORROWED = 0,
-        MAGIK_CQS_RETURNED = 1
-    } e_magik_cqs_borrow_state_types;
-
     struct cqs_borrow_registry_element_t
     {
         e_magik_cqs_memory_types memory_type;
-        e_magik_cqs_borrow_state_types state_type;
-        uint64_t _user_data;
+        uint64_t user_data;
         void* _data = nullptr;
         size_t _size = 0;
     };
 
     struct cqs_borrow_registry_t
     {
+        // Key = Session handle 
+        std::mt19937_64 rng;
         std::unordered_map<uint64_t, cqs_borrow_registry_element_t> elements;
-    };
+    }; 
 
     struct cqs_streams_t
     {
@@ -71,14 +59,14 @@ namespace magik
     // Command buffer specific
     struct command_context_t
     {
-        e_magik_framebuffer_update_policy_types& framebuffer_update_policy;
+        e_magik_render_framebuffer_update_policy_types& render_framebuffer_update_policy;
         e_magik_wavefront_buffer_update_policy_types& wavefront_update_policy;
         e_magik_color_pipeline_update_policy_types& color_pipeline_update_policy;
 
         e_magik_manager_status_types& status;
         e_magik_result_types& status_reason;
         cqs_streams_t& cqs_streams;
-        framebuffer_swapchain_t& framebuffer_swapchain;
+        render_framebuffer_t& render_framebuffer;
         stage_t& stage;
 
         e_magik_activity_types& activity_type;
@@ -120,7 +108,7 @@ namespace magik
             buffer->cycles_since_resize++;
         }
 
-        header.handle = 0;
+        header.user_handle = 0;
         memcpy(buffer->elements.data() + start, &header, sizeof(magik_command_header_t));
     }
 
@@ -129,6 +117,8 @@ namespace magik
     bool try_dispatch_cqs_buffer(base_cqs_double_buffer_t& double_buffer);
 
     void consume_forward_command_buffer(command_context_t ctx);
+
+    bool release_cqs_borrow_registry_element_by_session_handle(cqs_borrow_registry_t& borrow_registry, uint64_t session_handle);
 
     void release_cqs_borrow_registry(cqs_borrow_registry_t& borrow_registry);
 }

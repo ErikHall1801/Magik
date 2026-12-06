@@ -32,24 +32,78 @@ namespace magik
         if(level > current) current = level;
     }
 
-    void warning(command_context_t& ctx, const magik_command_header_t& cmd_header, e_magik_result_types c) 
+    template<typename E> constexpr void raise_status(E& current, E level)
+    {
+        static_assert(std::is_enum_v<E>, "raise() is for status enums");
+        if(level > current) current = level;
+    }
+
+    static void warning(command_context_t& ctx, const magik_command_header_t& cmd_header, e_magik_result_types c) 
     {
         magik_event_warning_t evt;
         evt.command_header = cmd_header;
-        evt.header = magik_event_header_t{MAGIK_EVENT_WARNING, sizeof(magik_event_warning_t), 0, 0};
+        evt.header = magik_event_header_t{MAGIK_EVENT_WARNING, sizeof(magik_event_warning_t), 0};
         evt.warning_type = c;
-        evt.header.global_sequence_slot = ctx.cqs_streams.event.write->elements.size();
         push_element<magik_event_header_t>(ctx.cqs_streams.event.write, &evt);
     }
 
-    void error(command_context_t& ctx, const magik_command_header_t& cmd_header, e_magik_result_types c) 
+    static void error(command_context_t& ctx, const magik_command_header_t& cmd_header, e_magik_result_types c) 
     {
         magik_event_error_t evt;
         evt.command_header = cmd_header;
-        evt.header = magik_event_header_t{MAGIK_EVENT_ERROR, sizeof(magik_event_error_t), 0, 0};
+        evt.header = magik_event_header_t{MAGIK_EVENT_ERROR, sizeof(magik_event_error_t), 0};
         evt.error_type = c;
-        evt.header.global_sequence_slot = ctx.cqs_streams.event.write->elements.size();
         push_element<magik_event_header_t>(ctx.cqs_streams.event.write, &evt);
+    }
+
+    static void release_cqs_borrow_registry_element_memory(e_magik_cqs_memory_types memory_type, void* _data)
+    {
+        switch(memory_type)
+        {
+            case MAGIK_CQS_MEMORY_HOST:
+            {
+                free(_data);
+                break;
+            }
+
+            case MAGIK_CQS_MEMORY_CUDA_HOST_PINNED:
+            {
+                check_cuda_errors(cudaFreeHost(_data));
+                break;
+            }
+
+            case MAGIK_CQS_MEMORY_CUDA_UNIFIED:
+            case MAGIK_CQS_MEMORY_CUDA_DEVICE:
+            {
+                check_cuda_errors(cudaFree(_data));
+                break;
+            }
+        }
+    }
+
+    static void allocate_cqs_borrow_registry_element_memory(e_magik_cqs_memory_types memory_type, void** _data, size_t size)
+    {
+        switch(memory_type)
+        {
+            case MAGIK_CQS_MEMORY_HOST:
+            {
+                *_data = std::malloc(size);
+                break;
+            }
+
+            case MAGIK_CQS_MEMORY_CUDA_HOST_PINNED:
+            {
+                check_cuda_errors(cudaMallocHost(_data, size));
+                break;
+            }
+
+            case MAGIK_CQS_MEMORY_CUDA_UNIFIED:
+            case MAGIK_CQS_MEMORY_CUDA_DEVICE:
+            {
+                check_cuda_errors(cudaMalloc(_data, size));
+                break;
+            }
+        }
     }
 
     constexpr auto command_registry = std::to_array<command_element_t>
@@ -86,10 +140,11 @@ namespace magik
             [](command_context_t ctx, const magik_command_add_aov_t& cmd)
             {
                 std::string aov_name(cmd.name, cmd.length_of_name);
-                magik::framebuffer_t fb;
+                if(ctx.render_framebuffer.aov_collection.find(aov_name) != ctx.render_framebuffer.aov_collection.end()){warning(ctx, cmd.header, MAGIK_RESULT_AOV_NAME_COLLISION); return;}
+                magik::render_framebuffer_base_t fb;
                 fb.channels = cmd.channels;
-                ctx.framebuffer_swapchain.render_framebuffer.collection.emplace(aov_name, fb);
-                raise_update_policy(ctx.framebuffer_update_policy, MAGIK_FRAMEBUFFER_UPDATE_POLICY_REALLOC_RENDERBUFFER);
+                ctx.render_framebuffer.aov_collection.emplace(aov_name, fb);
+                raise_update_policy(ctx.render_framebuffer_update_policy, MAGIK_FRAMEBUFFER_UPDATE_POLICY_REALLOC_RENDERBUFFER);
             }
         ),
 
@@ -98,8 +153,87 @@ namespace magik
             [](command_context_t ctx, const magik_command_remove_aov_t& cmd)
             {
                 std::string aov_name(cmd.name, cmd.length_of_name);
-                ctx.framebuffer_swapchain.render_framebuffer.collection.erase(aov_name);
-                raise_update_policy(ctx.framebuffer_update_policy, MAGIK_FRAMEBUFFER_UPDATE_POLICY_REALLOC_RENDERBUFFER);
+                if(ctx.render_framebuffer.aov_collection.find(aov_name) == ctx.render_framebuffer.aov_collection.end()){warning(ctx, cmd.header, MAGIK_RESULT_UNKNOWN_AOV_NAME); return;}
+                ctx.render_framebuffer.aov_collection.erase(aov_name);
+                raise_update_policy(ctx.render_framebuffer_update_policy, MAGIK_FRAMEBUFFER_UPDATE_POLICY_REALLOC_RENDERBUFFER);
+            }
+        ),
+
+        command<MAGIK_COMMAND_RELEASE_SESSION_HANDLE>
+        (
+            [](command_context_t ctx, const magik_command_release_session_handle_t& cmd)
+            {
+                if(!release_cqs_borrow_registry_element_by_session_handle(ctx.cqs_streams.borrow_registry, cmd.session_handle))
+                {
+                    warning(ctx, cmd.header, MAGIK_RESULT_UNKNOWN_SESSION_HANDLE); return;
+                }
+            }
+        ),
+
+        command<MAGIK_COMMAND_SUBMIT_RENDERBUFFER>
+        (
+            [](command_context_t ctx, const magik_command_submit_renderbuffer_t& cmd)
+            {
+                uint64_t session_handle = cmd.session_handle;
+                auto& borrow_registry = ctx.cqs_streams.borrow_registry;
+                cqs_borrow_registry_element_t* element;
+
+                if(cmd.session_handle == 0)
+                {
+                    std::uniform_int_distribution<uint64_t> udist(1,std::numeric_limits<uint64_t>::max());
+                    session_handle = udist(borrow_registry.rng);
+                    borrow_registry.elements.insert(std::pair(session_handle, cqs_borrow_registry_element_t{}));
+                    element = &borrow_registry.elements.find(session_handle)->second;
+                    element->memory_type = cmd.memory_type;
+                    element->user_data = cmd.header.user_handle;
+                    element->_data = nullptr;
+                    element->_size = 0;
+                }
+                else
+                { 
+                    if(borrow_registry.elements.find(session_handle) == borrow_registry.elements.end()) {warning(ctx, cmd.header, MAGIK_RESULT_UNKNOWN_SESSION_HANDLE); return;}
+                    element = &borrow_registry.elements.find(session_handle)->second;
+                }
+
+                auto aov_element = ctx.render_framebuffer.aov_collection.find("beauty");
+                if(aov_element == ctx.render_framebuffer.aov_collection.end()) {warning(ctx, cmd.header, MAGIK_RESULT_UNKNOWN_AOV_NAME); return;}
+                auto& render_framebuffer = aov_element->second;
+
+                size_t size_of_render_framebuffer = size_t(render_framebuffer.x_resolution)*size_t(render_framebuffer.y_resolution)*size_t(render_framebuffer.channels)*sizeof(float);
+                if(element->_size != size_of_render_framebuffer)
+                {
+                    release_cqs_borrow_registry_element_memory(element->memory_type, element->_data);
+                    allocate_cqs_borrow_registry_element_memory(element->memory_type, &element->_data, size_of_render_framebuffer);
+                    element->_size = size_of_render_framebuffer;
+                }
+
+                switch(element->memory_type)
+                {
+                    case MAGIK_CQS_MEMORY_HOST:
+                    case MAGIK_CQS_MEMORY_CUDA_HOST_PINNED:
+                    {
+                        check_cuda_errors(cudaMemcpy(element->_data, render_framebuffer.d_data, size_of_render_framebuffer, cudaMemcpyDeviceToHost));
+                        break;
+                    }
+
+                    case MAGIK_CQS_MEMORY_CUDA_UNIFIED:
+                    case MAGIK_CQS_MEMORY_CUDA_DEVICE:
+                    {
+                        check_cuda_errors(cudaMemcpy(element->_data, render_framebuffer.d_data, size_of_render_framebuffer, cudaMemcpyDeviceToDevice));
+                        break;
+                    }
+                }
+
+                magik_event_renderbuffer_submission_t evt{};
+                evt.header = magik_event_header_t{MAGIK_EVENT_RENDERBUFFER_SUBMISSION, sizeof(magik_event_renderbuffer_submission_t), cmd.header.user_handle};
+                evt.session_handle = session_handle;
+                evt.x_resolution = render_framebuffer.x_resolution;
+                evt.y_resolution = render_framebuffer.y_resolution;
+                evt.channels = render_framebuffer.channels;
+                evt.data_size = size_of_render_framebuffer;
+                evt._data = element->_data;
+                evt.memory_type = element->memory_type;
+                push_element<magik_event_header_t>(ctx.cqs_streams.event.write, &evt);
             }
         ),
 
@@ -272,7 +406,7 @@ namespace magik
                 uint32_t x_ = cmd.x_resolution, y_ = cmd.y_resolution;
                 if(isnan(x_*y_) || isinf(x_*y_) || (x_ <= 2) || (y_ <= 2)) {return warning(ctx, cmd.header, MAGIK_RESULT_INVALID_VALUE_RANGE); return;}
                 raise_update_policy(ctx.wavefront_update_policy, MAGIK_WAVEFRONT_UPDATE_POLICY_REALLOC);
-                raise_update_policy(ctx.framebuffer_update_policy, MAGIK_FRAMEBUFFER_UPDATE_POLICY_REALLOC_RENDERBUFFER);
+                raise_update_policy(ctx.render_framebuffer_update_policy, MAGIK_FRAMEBUFFER_UPDATE_POLICY_REALLOC_RENDERBUFFER);
                 ctx.stage.optical_system_settings.x_resolution = x_;
                 ctx.stage.optical_system_settings.y_resolution = y_;
             }
@@ -585,31 +719,20 @@ namespace magik
         ctx.cqs_streams.command.is_swap_ready.store(true, std::memory_order_release);
     }
 
+    bool release_cqs_borrow_registry_element_by_session_handle(cqs_borrow_registry_t& borrow_registry, uint64_t session_handle)
+    {
+        auto iter = borrow_registry.elements.find(session_handle);
+        if(iter == borrow_registry.elements.end()) return false;
+        auto value = iter->second;
+        release_cqs_borrow_registry_element_memory(value.memory_type, &value._data);
+        return true;
+    }
+
     void release_cqs_borrow_registry(cqs_borrow_registry_t& borrow_registry)
     {
         for(auto [key, value] : borrow_registry.elements)
         {
-            switch(value.memory_type)
-            {
-                case MAGIK_CQS_MEMORY_HOST:
-                {
-                    free(value._data);
-                    break;
-                }
-
-                case MAGIK_CQS_MEMORY_CUDA_HOST_PINNED:
-                {
-                    check_cuda_errors(cudaFreeHost(value._data));
-                    break;
-                }
-
-                case MAGIK_CQS_MEMORY_CUDA_UNIFIED:
-                case MAGIK_CQS_MEMORY_CUDA_DEVICE:
-                {
-                    check_cuda_errors(cudaFree(value._data));
-                    break;
-                }
-            }
+            MAGIK_ASSERT(release_cqs_borrow_registry_element_by_session_handle(borrow_registry, key), "Unknown key found in borrow registry !");
         }
 
         borrow_registry.elements.clear();

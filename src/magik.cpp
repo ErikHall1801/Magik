@@ -139,37 +139,6 @@ MAGIK_API e_magik_result_types magik_render_manager_destroy(magik_render_manager
 
 
 /**
-* [SECTION] Framebuffer
-*/
-
-MAGIK_API e_magik_result_types magik_configure_framebuffer_collection(magik_framebuffer_collection_external_t* framebuffer, e_magik_framebuffer_collection_config_types config_type)
-{
-    return magik::configure_external_framebuffer_collection(framebuffer, config_type);
-}
-
-MAGIK_API e_magik_result_types magik_framebuffer_collection_fetch(magik_render_manager_t manager, bool* is_new_fetch, magik_framebuffer_collection_external_t framebuffer)
-{
-    return magik::fetch_framebuffer_collection(manager->is_running.load(std::memory_order_relaxed), manager->display_type, manager->activity.type, manager->framebuffer_swapchain, framebuffer, is_new_fetch);
-}
-
-MAGIK_API e_magik_result_types magik_extract_config_host(magik_render_manager_t manager, magik_framebuffer_container_config_host_t* container, magik_framebuffer_collection_external_t framebuffer, const char* name)
-{
-    return magik::extract_config_host(manager->is_running.load(std::memory_order_relaxed), container, framebuffer, name);
-}
-
-MAGIK_API e_magik_result_types magik_extract_config_opengl_interop(magik_render_manager_t manager, magik_framebuffer_container_config_opengl_interop_t* container, magik_framebuffer_collection_external_t framebuffer, const char* name)
-{
-    return magik::extract_config_opengl_interop(manager->is_running.load(std::memory_order_relaxed), container, framebuffer, name);
-}
-
-MAGIK_API e_magik_result_types magik_destroy_framebuffer_collection(magik_framebuffer_collection_external_t framebuffer)
-{
-    return magik::destroy_external_framebuffer_collection(framebuffer);
-}
-
-
-
-/**
 * [SECTION] Relativity
 */
 
@@ -194,7 +163,7 @@ MAGIK_API e_magik_result_types magik_trace_geodesic(magik_trace_geodesic_contain
 
 MAGIK_API magik_command_header_t magik_make_command_header(uint32_t type, uint32_t size)
 {
-    return {type, size, 0, 0};
+    return {type, size, 0};
 }
 
 MAGIK_API magik_cqs_event_union_t magik_make_event_union()
