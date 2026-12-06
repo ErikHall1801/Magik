@@ -85,13 +85,28 @@ namespace magik
         uint32_t size;
     };
 
-    template<typename T_header> void push_element(base_cqs_buffer_t* buffer, const void* element)
+    const command_element_t* find_command(uint32_t type);
+
+    template<typename T_header> bool push_element(base_cqs_buffer_t* buffer, const void* element)
     {
         MAGIK_ASSERT(buffer && element, "Nullptr provided to push function");
         MAGIK_ASSERT(reinterpret_cast<uintptr_t>(element) % alignof(uint32_t) == 0, "Packed element size is not alligned");
 
         T_header header; 
         memcpy(&header, element, sizeof(T_header));
+
+        if constexpr(std::is_same_v<T_header, magik_command_header_t>)
+        {
+            auto* e = find_command(static_cast<uint32_t>(header.type));
+            MAGIK_ASSERT(e != nullptr, "Invalid command pushed");
+            if(e == nullptr){ return false; }
+        }
+
+        if constexpr(std::is_same_v<T_header, magik_event_header_t>)
+        {
+            // Logic for that
+            // MAGIK_ASSERT(e != nullptr, "Invalid event pushed");
+        }
 
         const uint32_t* head = static_cast<const uint32_t*>(element);
         size_t start = buffer->elements.size();
@@ -109,6 +124,7 @@ namespace magik
         }
 
         memcpy(buffer->elements.data() + start, &header, sizeof(T_header));
+        return true;
     }
 
     bool extract_event_element(base_cqs_buffer_t* event_buffer, event_element_t& evt, size_t& playhead, size_t& command_offset);

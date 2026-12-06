@@ -139,6 +139,20 @@ MAGIK_API e_magik_result_types magik_render_manager_destroy(magik_render_manager
 
 
 /**
+* [SECTION] OpenGL CUDA interop
+*/
+
+/**
+* @brief Transfers a CUDA device pointer to a GL buffer provided by the dcc. 
+*/
+MAGIK_API e_magik_result_types magik_map_cuda_to_opengl_buffer(const uint32_t x_resolution, const uint32_t y_resolution, const uint32_t channels, void** cuda_resource, float* d_ptr)
+{
+    return magik::map_cuda_to_opengl_buffer(x_resolution, y_resolution, channels, cuda_resource, d_ptr);
+}
+
+
+
+/**
 * [SECTION] Relativity
 */
 
@@ -213,7 +227,7 @@ MAGIK_API bool magik_cqs_poll_events(magik_render_manager_t manager, magik_cqs_e
 MAGIK_API e_magik_result_types magik_cqs_push_command(magik_render_manager_t manager, const void* command)
 {
     if(!manager || !command) return MAGIK_RESULT_INVALID_POINTER;
-    magik::push_element<magik_command_header_t>(manager->cqs_streams.command.write, command);
+    if(!magik::push_element<magik_command_header_t>(manager->cqs_streams.command.write, command)){return MAGIK_RESULT_INVALID_COMMAND; }
     return MAGIK_RESULT_SUCCESS;
 }
 

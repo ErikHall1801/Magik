@@ -636,7 +636,7 @@ namespace magik
         ),
     });
 
-    static const command_element_t* find_command(uint32_t type)
+    const command_element_t* find_command(uint32_t type)
     {
         for(const auto& e : command_registry) { if(e.id == type) return &e; }
         MAGIK_ASSERT(false, "All commands must be mapped !");
