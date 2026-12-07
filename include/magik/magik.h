@@ -477,6 +477,11 @@ typedef enum e_magik_cqs_command_types
     */
     MAGIK_COMMAND_SUBMIT_RENDER_FRAMEBUFFER = 1006,
 
+    /**
+    * @brief Requests the renderers current status and activity. 
+    */
+    MAGIK_COMMAND_SUBMIT_STATUS_AND_ACTIVITY = 1007,
+
 
 
     // ################################
@@ -719,6 +724,14 @@ typedef struct MAGIK_ALIGN8 magik_command_submit_render_framebuffer_t
     e_magik_cqs_memory_types memory_type;
     char name[100];
 } magik_command_submit_render_framebuffer_t;
+
+typedef struct MAGIK_ALIGN8 magik_command_submit_status_and_activity_t
+{
+    magik_command_header_t header;
+    e_magik_activity_types activity;
+    e_magik_manager_status_types status;
+    e_magik_result_types status_reason;
+} magik_command_submit_status_and_activity_t;
 
 // ################################
 // ### 2000-2999 Built-in tests ###
@@ -1003,6 +1016,10 @@ typedef enum e_magik_cqs_event_types
     // ##############################################
     // ### 11000 - 11999 Performance & statistics ###
     // ##############################################
+    /**
+    * @brief The current manager status and activity. 
+    */
+    MAGIK_EVENT_STATUS_AND_ACTIVITY_SUBMISSION = 12002,
 
     // ############################
     // ### 12000 - 12999 Memory ###
@@ -1045,7 +1062,14 @@ typedef struct MAGIK_ALIGN8 magik_event_error_t
 
 // ##############################################
 // ### 11000 - 11999 Performance & statistics ###
-// ############################################## 
+// ##############################################
+typedef struct MAGIK_ALIGN8 magik_event_status_and_activity_submission_t
+{
+    magik_event_header_t header;
+    e_magik_activity_types activity;
+    e_magik_manager_status_types status;
+    e_magik_result_types status_reason;
+} magik_event_status_and_activity_submission_t; 
 
 // ############################
 // ### 11999 - 12999 Memory ###
@@ -1085,6 +1109,7 @@ typedef struct magik_cqs_event_union_t
         // ##############################################
         // ### 11000 - 11999 Performance & statistics ###
         // ##############################################
+        magik_event_status_and_activity_submission_t magik_event_status_and_activity_submission;
 
         // ############################
         // ### 11999 - 12999 Memory ###

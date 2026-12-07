@@ -237,6 +237,19 @@ namespace magik
             }
         ),
 
+        command<MAGIK_COMMAND_SUBMIT_STATUS_AND_ACTIVITY>
+        (
+            [](command_context_t ctx, const magik_command_submit_status_and_activity_t& cmd)
+            {
+                magik_event_status_and_activity_submission_t evt{};
+                evt.header = magik_event_header_t{MAGIK_EVENT_STATUS_AND_ACTIVITY_SUBMISSION, sizeof(magik_command_submit_status_and_activity_t), cmd.header.user_handle};
+                evt.activity = ctx.activity_type;
+                evt.status = ctx.status;
+                evt.status_reason = ctx.status_reason;
+                push_element<magik_event_header_t>(ctx.cqs_streams.event.write, &evt);
+            }
+        ),
+
         // ################################
         // ### 2000-2999 Built-in tests ###
         // ################################
@@ -709,7 +722,7 @@ namespace magik
 
     void consume_forward_command_buffer(command_context_t ctx)
     {
-        if(ctx.cqs_streams.command.is_swap_ready.load(std::memory_order_acquire)) return
+        if(ctx.cqs_streams.command.is_swap_ready.load(std::memory_order_acquire)) return;
         consume_command_buffer(ctx, ctx.cqs_streams.command.read);
         ctx.cqs_streams.command.is_swap_ready.store(true, std::memory_order_release);
     }
