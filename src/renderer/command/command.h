@@ -19,6 +19,12 @@
 
 namespace magik
 {
+    typedef enum e_magik_cqs_command_application_types
+    {
+        MAGIK_MUTATING = 0,
+        MAGIK_OBSERVING = 1
+    } e_magik_cqs_command_application_types;
+
     // General buffer types
     struct base_cqs_buffer_t
     {
@@ -47,7 +53,7 @@ namespace magik
         // Key = Session handle 
         std::mt19937_64 rng;
         std::unordered_map<uint64_t, cqs_borrow_registry_element_t> elements;
-    }; 
+    };
 
     struct cqs_streams_t
     {
@@ -59,6 +65,7 @@ namespace magik
     // Command buffer specific
     struct command_context_t
     {
+        bool is_swap_ready;
         e_magik_render_framebuffer_update_policy_types& render_framebuffer_update_policy;
         e_magik_wavefront_buffer_update_policy_types& wavefront_update_policy;
         e_magik_color_pipeline_update_policy_types& color_pipeline_update_policy;
@@ -76,6 +83,7 @@ namespace magik
     {
         uint32_t id;
         uint32_t size;
+        e_magik_cqs_command_application_types application_type;
         void (*apply)(command_context_t, const void*);
     };
     
@@ -126,7 +134,9 @@ namespace magik
 
     bool try_dispatch_cqs_buffer(base_cqs_double_buffer_t& double_buffer);
 
-    void consume_forward_command_buffer(command_context_t ctx);
+    void consume_forward_mutating_commands(command_context_t ctx);
+
+    void consume_forward_observing_commands(command_context_t ctx);
 
     bool release_cqs_borrow_registry_element_by_session_handle(cqs_borrow_registry_t& borrow_registry, uint64_t session_handle);
 

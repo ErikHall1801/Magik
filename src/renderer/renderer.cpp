@@ -45,6 +45,7 @@ namespace magik
 
     struct process_command_buffers_t
     {
+        bool is_swap_ready;
         e_magik_manager_status_types& mgr_status;
         e_magik_result_types& mgr_status_reason;
         cqs_streams_t& mgr_cqs_stream;
@@ -57,15 +58,21 @@ namespace magik
 
         static MAGIK_HOST process_command_buffers_t create(magik_render_manager* manager)
         {
-            process_command_buffers_t result{manager->status.type, manager->status.reason, manager->cqs_streams, manager->render_framebuffer, manager->stage, manager->pending.framebuffer, manager->pending.wavefront, manager->pending.color_pipeline, manager->activity};
+            process_command_buffers_t result{manager->cqs_streams.command.is_swap_ready.load(std::memory_order_acquire), manager->status.type, manager->status.reason, manager->cqs_streams, manager->render_framebuffer, manager->stage, manager->pending.framebuffer, manager->pending.wavefront, manager->pending.color_pipeline, manager->activity};
             return result;
         }
     };
 
-    static MAGIK_HOST void process_command_buffers(process_command_buffers_t args)
+    static MAGIK_HOST void process_mutating_commands(process_command_buffers_t args)
     {
-        command_context_t ctx{args.framebuffer_update_policy, args.wavefront_update_policy, args.color_pipeline_update_policy, args.mgr_status, args.mgr_status_reason, args.mgr_cqs_stream, args.mgr_render_framebuffer, args.mgr_stage, args.mgr_activity.type};
-        consume_forward_command_buffer(ctx);
+        command_context_t ctx{args.is_swap_ready, args.framebuffer_update_policy, args.wavefront_update_policy, args.color_pipeline_update_policy, args.mgr_status, args.mgr_status_reason, args.mgr_cqs_stream, args.mgr_render_framebuffer, args.mgr_stage, args.mgr_activity.type};
+        consume_forward_mutating_commands(ctx);
+    }
+
+    static MAGIK_HOST void process_observering_commands(process_command_buffers_t args)
+    {
+        command_context_t ctx{args.is_swap_ready, args.framebuffer_update_policy, args.wavefront_update_policy, args.color_pipeline_update_policy, args.mgr_status, args.mgr_status_reason, args.mgr_cqs_stream, args.mgr_render_framebuffer, args.mgr_stage, args.mgr_activity.type};
+        consume_forward_observing_commands(ctx);
     }
 
     struct apply_update_policy_t
@@ -275,7 +282,8 @@ namespace magik
 
         while(manager->is_nominal())
         {
-            process_command_buffers(process_command_buffers_t::create(manager));
+            auto cmd_args = process_command_buffers_t::create(manager);
+            process_mutating_commands(cmd_args);
 
             apply_update_policy(apply_update_policy_t::create(manager));
 
@@ -284,6 +292,8 @@ namespace magik
             compute_wavefront_sample(compute_wavefront_sample_t::create(manager));
 
             splat_to_renderbuffer(splat_to_renderbuffer_t::create(manager));
+
+            process_observering_commands(cmd_args);
 
             dispatch_event_buffer(dispatch_event_buffer_t::create(manager));
         }

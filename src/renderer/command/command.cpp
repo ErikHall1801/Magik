@@ -6,7 +6,7 @@ namespace magik
 
     template<typename F, typename P> struct command_traits_t<void (F::*)(command_context_t, const P&) const> { using payload_t = P; };
  
-    template<e_magik_cqs_command_types cmd_id, typename F> consteval command_element_t command(F)
+    template<e_magik_cqs_command_types cmd_id, e_magik_cqs_command_application_types application_type, typename F> consteval command_element_t command(F)
     {
         using P = typename command_traits_t<decltype(&F::operator())>::payload_t;
 
@@ -18,6 +18,7 @@ namespace magik
         {
             static_cast<uint32_t>(cmd_id), 
             sizeof(P), 
+            application_type,
             [](command_context_t ctx, const void* raw) -> void
             {
                 P cmd; std::memcpy(&cmd, raw, sizeof(P));
@@ -111,7 +112,7 @@ namespace magik
         // ##################################
         // ### 1000-1999 Basic operations ###
         // ##################################
-        command<MAGIK_COMMAND_SET_STATE_RENDER>
+        command<MAGIK_COMMAND_SET_STATE_RENDER, MAGIK_MUTATING>
         (
             [](command_context_t ctx, const magik_command_set_state_render_t& cmd)
             {
@@ -119,7 +120,7 @@ namespace magik
             }
         ),
 
-        command<MAGIK_COMMAND_SET_STATE_PAUSE>
+        command<MAGIK_COMMAND_SET_STATE_PAUSE, MAGIK_MUTATING>
         (
             [](command_context_t ctx, const magik_command_set_state_pause_t& cmd)
             {
@@ -127,7 +128,7 @@ namespace magik
             }
         ),
 
-        command<MAGIK_COMMAND_CLEAR_RENDER_BUFFER>
+        command<MAGIK_COMMAND_CLEAR_RENDER_BUFFER, MAGIK_MUTATING>
         (
             [](command_context_t ctx, const magik_command_clear_render_buffer_t& cmd)
             {
@@ -135,7 +136,7 @@ namespace magik
             }
         ),
 
-        command<MAGIK_COMMAND_ADD_AOV>
+        command<MAGIK_COMMAND_ADD_AOV, MAGIK_MUTATING>
         (
             [](command_context_t ctx, const magik_command_add_aov_t& cmd)
             {
@@ -148,7 +149,7 @@ namespace magik
             }
         ),
 
-        command<MAGIK_COMMAND_REMOVE_AOV>
+        command<MAGIK_COMMAND_REMOVE_AOV, MAGIK_MUTATING>
         (
             [](command_context_t ctx, const magik_command_remove_aov_t& cmd)
             {
@@ -159,7 +160,7 @@ namespace magik
             }
         ),
 
-        command<MAGIK_COMMAND_RELEASE_SESSION_HANDLE>
+        command<MAGIK_COMMAND_RELEASE_SESSION_HANDLE, MAGIK_MUTATING>
         (
             [](command_context_t ctx, const magik_command_release_session_handle_t& cmd)
             {
@@ -170,7 +171,7 @@ namespace magik
             }
         ),
 
-        command<MAGIK_COMMAND_SUBMIT_RENDER_FRAMEBUFFER>
+        command<MAGIK_COMMAND_SUBMIT_RENDER_FRAMEBUFFER, MAGIK_OBSERVING>
         (
             [](command_context_t ctx, const magik_command_submit_render_framebuffer_t& cmd)
             {
@@ -237,12 +238,12 @@ namespace magik
             }
         ),
 
-        command<MAGIK_COMMAND_SUBMIT_STATUS_AND_ACTIVITY>
+        command<MAGIK_COMMAND_SUBMIT_STATUS_AND_ACTIVITY, MAGIK_OBSERVING>
         (
             [](command_context_t ctx, const magik_command_submit_status_and_activity_t& cmd)
             {
                 magik_event_status_and_activity_submission_t evt{};
-                evt.header = magik_event_header_t{MAGIK_EVENT_STATUS_AND_ACTIVITY_SUBMISSION, sizeof(magik_command_submit_status_and_activity_t), cmd.header.user_handle};
+                evt.header = magik_event_header_t{MAGIK_EVENT_STATUS_AND_ACTIVITY_SUBMISSION, sizeof(magik_event_status_and_activity_submission_t), cmd.header.user_handle};
                 evt.activity = ctx.activity_type;
                 evt.status = ctx.status;
                 evt.status_reason = ctx.status_reason;
@@ -253,7 +254,7 @@ namespace magik
         // ################################
         // ### 2000-2999 Built-in tests ###
         // ################################
-        command<MAGIK_COMMAND_PRINTF>
+        command<MAGIK_COMMAND_PRINTF, MAGIK_MUTATING>
         (
             [](command_context_t ctx, const magik_command_printf_t& cmd)
             {
@@ -268,7 +269,7 @@ namespace magik
         // ############################
         // ### 4000-4999 Relativity ###
         // ############################
-        command<MAGIK_COMMAND_SET_METRIC>
+        command<MAGIK_COMMAND_SET_METRIC, MAGIK_MUTATING>
         (
             [](command_context_t ctx, const magik_command_set_metric_t& cmd)
             {
@@ -277,7 +278,7 @@ namespace magik
             }
         ),
 
-        command<MAGIK_COMMAND_SET_ABSOLUTE_ERROR_TOLERANCE>
+        command<MAGIK_COMMAND_SET_ABSOLUTE_ERROR_TOLERANCE, MAGIK_MUTATING>
         (
             [](command_context_t ctx, const magik_command_set_absolute_error_tolerance_t& cmd)
             {
@@ -287,7 +288,7 @@ namespace magik
             }
         ),
 
-        command<MAGIK_COMMAND_SET_RELATIVE_ERROR_TOLERANCE>
+        command<MAGIK_COMMAND_SET_RELATIVE_ERROR_TOLERANCE, MAGIK_MUTATING>
         (
             [](command_context_t ctx, const magik_command_set_relative_error_tolerance_t& cmd)
             {
@@ -297,7 +298,7 @@ namespace magik
             }
         ),
 
-        command<MAGIK_COMMAND_SET_MAX_SUBSTEPS>
+        command<MAGIK_COMMAND_SET_MAX_SUBSTEPS, MAGIK_MUTATING>
         (
             [](command_context_t ctx, const magik_command_set_max_substeps_t& cmd)
             {
@@ -307,7 +308,7 @@ namespace magik
             }
         ),
 
-        command<MAGIK_COMMAND_SET_OBSERVER_LOCAL_PROPER_VELOCITY>
+        command<MAGIK_COMMAND_SET_OBSERVER_LOCAL_PROPER_VELOCITY, MAGIK_MUTATING>
         (
             [](command_context_t ctx, const magik_command_set_observer_local_proper_velocity_t& cmd)
             {
@@ -317,7 +318,7 @@ namespace magik
             }
         ),
 
-        command<MAGIK_COMMAND_SET_CELESTIAL_SPHERE_RADIUS>
+        command<MAGIK_COMMAND_SET_CELESTIAL_SPHERE_RADIUS, MAGIK_MUTATING>
         (
             [](command_context_t ctx, const magik_command_set_celestial_sphere_radius_t& cmd)
             {
@@ -327,7 +328,7 @@ namespace magik
             }
         ),
 
-        command<MAGIK_COMMAND_SET_SCHWARZSCHILD_EVENT_HORIZON_SCALAR>
+        command<MAGIK_COMMAND_SET_SCHWARZSCHILD_EVENT_HORIZON_SCALAR, MAGIK_MUTATING>
         (
             [](command_context_t ctx, const magik_command_set_schwarzschild_event_horizon_scalar_t& cmd)
             {
@@ -337,7 +338,7 @@ namespace magik
             }
         ),
 
-        command<MAGIK_COMMAND_SET_SCHWARZSCHILD_MASS_PARAMETER>
+        command<MAGIK_COMMAND_SET_SCHWARZSCHILD_MASS_PARAMETER, MAGIK_MUTATING>
         (
             [](command_context_t ctx, const magik_command_set_schwarzschild_mass_parameter_t& cmd)
             {
@@ -347,7 +348,7 @@ namespace magik
             }
         ),
 
-        command<MAGIK_COMMAND_SET_KERR_EVENT_HORIZON_SCALAR>
+        command<MAGIK_COMMAND_SET_KERR_EVENT_HORIZON_SCALAR, MAGIK_MUTATING>
         (
             [](command_context_t ctx, const magik_command_set_kerr_event_horizon_scalar_t& cmd)
             {
@@ -357,7 +358,7 @@ namespace magik
             }
         ),
 
-        command<MAGIK_COMMAND_SET_KERR_MASS_PARAMETER>
+        command<MAGIK_COMMAND_SET_KERR_MASS_PARAMETER, MAGIK_MUTATING>
         (
             [](command_context_t ctx, const magik_command_set_kerr_mass_parameter_t& cmd)
             {
@@ -367,7 +368,7 @@ namespace magik
             }
         ),
 
-        command<MAGIK_COMMAND_SET_KERR_DIMENSIONLESS_SPIN_PARAMETER>
+        command<MAGIK_COMMAND_SET_KERR_DIMENSIONLESS_SPIN_PARAMETER, MAGIK_MUTATING>
         (
             [](command_context_t ctx, const magik_command_set_kerr_dimensionless_spin_parameter_t& cmd)
             {
@@ -380,7 +381,7 @@ namespace magik
         // ########################
         // ### 5000-5999 Camera ###
         // ########################
-        command<MAGIK_COMMAND_SET_ACTIVE_CAMERA>
+        command<MAGIK_COMMAND_SET_ACTIVE_CAMERA, MAGIK_MUTATING>
         (
             [](command_context_t ctx, const magik_command_set_active_camera_t& cmd)
             {
@@ -388,7 +389,7 @@ namespace magik
             }
         ),
 
-        command<MAGIK_COMMAND_SET_CAMERA_POSITION>
+        command<MAGIK_COMMAND_SET_CAMERA_POSITION, MAGIK_MUTATING>
         (
             [](command_context_t ctx, const magik_command_set_camera_position_t& cmd)
             {
@@ -399,7 +400,7 @@ namespace magik
             }
         ),
 
-        command<MAGIK_COMMAND_SET_CAMERA_ORIENTATION>
+        command<MAGIK_COMMAND_SET_CAMERA_ORIENTATION, MAGIK_MUTATING>
         (
             [](command_context_t ctx, const magik_command_set_camera_orientation_t& cmd)
             {
@@ -412,7 +413,7 @@ namespace magik
             }
         ),
 
-        command<MAGIK_COMMAND_SET_CAMERA_RESOLUTION>
+        command<MAGIK_COMMAND_SET_CAMERA_RESOLUTION, MAGIK_MUTATING>
         (
             [](command_context_t ctx, const magik_command_set_camera_resolution_t& cmd)
             {
@@ -428,7 +429,7 @@ namespace magik
         // #######################
         // ### 6000-6999 Color ###
         // #######################
-        command<MAGIK_COMMAND_SET_N_INTRINSIC_SPECTRAL_IRRADIANCE_BIN>
+        command<MAGIK_COMMAND_SET_N_INTRINSIC_SPECTRAL_IRRADIANCE_BIN, MAGIK_MUTATING>
         (
             [](command_context_t ctx, const magik_command_set_n_intrinsic_spectral_irradiance_bin_t& cmd)
             {
@@ -439,7 +440,7 @@ namespace magik
             }
         ),
 
-        command<MAGIK_COMMAND_SET_SAMPLE_DOMAIN_WAVELENGTH_RANGE_NM>
+        command<MAGIK_COMMAND_SET_SAMPLE_DOMAIN_WAVELENGTH_RANGE_NM, MAGIK_MUTATING>
         (
             [](command_context_t ctx, const magik_command_set_sample_domain_wavelength_range_nm_t& cmd)
             {
@@ -455,7 +456,7 @@ namespace magik
             }
         ),
 
-        command<MAGIK_COMMAND_SET_REDISTRIBUTION_STANDARD_DEVIATION_NM>
+        command<MAGIK_COMMAND_SET_REDISTRIBUTION_STANDARD_DEVIATION_NM, MAGIK_MUTATING>
         (
             [](command_context_t ctx, const magik_command_set_redistribution_standard_deviation_nm_t& cmd)
             {
@@ -465,7 +466,7 @@ namespace magik
             }
         ),
 
-        command<MAGIK_COMMAND_SET_COLOR_MATCHING_FUNCTION>
+        command<MAGIK_COMMAND_SET_COLOR_MATCHING_FUNCTION, MAGIK_MUTATING>
         (
             [](command_context_t ctx, const magik_command_set_color_matching_function_t& cmd)
             {
@@ -475,7 +476,7 @@ namespace magik
             }
         ),
 
-        command<MAGIK_COMMAND_SET_SCENE_COLORSPACE>
+        command<MAGIK_COMMAND_SET_SCENE_COLORSPACE, MAGIK_MUTATING>
         (
             [](command_context_t ctx, const magik_command_set_scene_colorspace_t& cmd)
             {
@@ -485,7 +486,7 @@ namespace magik
             }
         ),
 
-        command<MAGIK_COMMAND_SET_VIEW_TRANSFORM>
+        command<MAGIK_COMMAND_SET_VIEW_TRANSFORM, MAGIK_MUTATING>
         (
             [](command_context_t ctx, const magik_command_set_view_transform_t& cmd)
             {
@@ -494,7 +495,7 @@ namespace magik
             }
         ),
 
-        command<MAGIK_COMMAND_SET_DISPLAY_COLORSPACE>
+        command<MAGIK_COMMAND_SET_DISPLAY_COLORSPACE, MAGIK_MUTATING>
         (
             [](command_context_t ctx, const magik_command_set_display_colorspace_t& cmd)
             {
@@ -503,7 +504,7 @@ namespace magik
             }
         ),
 
-        command<MAGIK_COMMAND_SET_OUTPUT_FORMAT>
+        command<MAGIK_COMMAND_SET_OUTPUT_FORMAT, MAGIK_MUTATING>
         (
             [](command_context_t ctx, const magik_command_set_output_format_t& cmd)
             {
@@ -512,7 +513,7 @@ namespace magik
             }
         ),
 
-        command<MAGIK_COMMAND_SET_WHITE_BALANCE_WHITE_POINT>
+        command<MAGIK_COMMAND_SET_WHITE_BALANCE_WHITE_POINT, MAGIK_MUTATING>
         (
             [](command_context_t ctx, const magik_command_set_white_balance_white_point_t& cmd)
             {
@@ -523,7 +524,7 @@ namespace magik
             }
         ),
 
-        command<MAGIK_COMMAND_SET_WHITE_BALANCE_TINT>
+        command<MAGIK_COMMAND_SET_WHITE_BALANCE_TINT, MAGIK_MUTATING>
         (
             [](command_context_t ctx, const magik_command_set_white_balance_tint_t& cmd)
             {
@@ -534,7 +535,7 @@ namespace magik
             }
         ),
 
-        command<MAGIK_COMMAND_SET_VIEW_TRANSFORM_REINHARD_EXTENDED_WHITE_LUMINANCE>
+        command<MAGIK_COMMAND_SET_VIEW_TRANSFORM_REINHARD_EXTENDED_WHITE_LUMINANCE, MAGIK_MUTATING>
         (
             [](command_context_t ctx, const magik_command_set_view_transform_reinhard_extended_white_luminance_t& cmd)
             {
@@ -544,7 +545,7 @@ namespace magik
             }
         ),
 
-        command<MAGIK_COMMAND_SET_VIEW_TRANSFORM_KHRONOS_PBR_NEUTRAL_START_COMPRESSION>
+        command<MAGIK_COMMAND_SET_VIEW_TRANSFORM_KHRONOS_PBR_NEUTRAL_START_COMPRESSION, MAGIK_MUTATING>
         (
             [](command_context_t ctx, const magik_command_set_view_transform_khronos_pbr_neutral_start_compression_t& cmd)
             {
@@ -554,7 +555,7 @@ namespace magik
             }
         ),
 
-        command<MAGIK_COMMAND_SET_VIEW_TRANSFORM_KHRONOS_PBR_NEUTRAL_DESATURATION>
+        command<MAGIK_COMMAND_SET_VIEW_TRANSFORM_KHRONOS_PBR_NEUTRAL_DESATURATION, MAGIK_MUTATING>
         (
             [](command_context_t ctx, const magik_command_set_view_transform_khronos_pbr_neutral_desaturation_t& cmd)
             {
@@ -564,7 +565,7 @@ namespace magik
             }
         ),
 
-        command<MAGIK_COMMAND_SET_VIEW_TRANSFORM_GT7_MODE>
+        command<MAGIK_COMMAND_SET_VIEW_TRANSFORM_GT7_MODE, MAGIK_MUTATING>
         (
             [](command_context_t ctx, const magik_command_set_view_transform_gt7_mode_t& cmd)
             {
@@ -573,7 +574,7 @@ namespace magik
             }
         ),
 
-        command<MAGIK_COMMAND_SET_VIEW_TRANSFORM_GT7_SDR_PAPER_WHITE_BALANCE>
+        command<MAGIK_COMMAND_SET_VIEW_TRANSFORM_GT7_SDR_PAPER_WHITE_BALANCE, MAGIK_MUTATING>
         (
             [](command_context_t ctx, const magik_command_set_view_transform_gt7_sdr_paper_white_balance_t& cmd)
             {
@@ -583,7 +584,7 @@ namespace magik
             }
         ),
 
-        command<MAGIK_COMMAND_SET_VIEW_TRANSFORM_GT7_REFERENCE_LUMINANCE>
+        command<MAGIK_COMMAND_SET_VIEW_TRANSFORM_GT7_REFERENCE_LUMINANCE, MAGIK_MUTATING>
         (
             [](command_context_t ctx, const magik_command_set_view_transform_gt7_reference_luminance_t& cmd)
             {
@@ -593,7 +594,7 @@ namespace magik
             }
         ),
 
-        command<MAGIK_COMMAND_SET_VIEW_TRANSFORM_GT7_JZAZBZ_EXPONENT_SCALE_FACTOR>
+        command<MAGIK_COMMAND_SET_VIEW_TRANSFORM_GT7_JZAZBZ_EXPONENT_SCALE_FACTOR, MAGIK_MUTATING>
         (
             [](command_context_t ctx, const magik_command_set_view_transform_gt7_jzazbz_exponent_scale_factor_t& cmd)
             {
@@ -603,7 +604,7 @@ namespace magik
             }
         ),
 
-        command<MAGIK_COMMAND_SET_VIEW_TRANSFORM_AGX_LOOK>
+        command<MAGIK_COMMAND_SET_VIEW_TRANSFORM_AGX_LOOK, MAGIK_MUTATING>
         (
             [](command_context_t ctx, const magik_command_set_view_transform_agx_look_t& cmd)
             {
@@ -615,7 +616,7 @@ namespace magik
         // ########################
         // ### 7000-7999 Render ###
         // ######################## 
-        command<MAGIK_COMMAND_SET_N_SAMPLE_LIMIT>
+        command<MAGIK_COMMAND_SET_N_SAMPLE_LIMIT, MAGIK_MUTATING>
         (
             [](command_context_t ctx, const magik_command_set_n_sample_limit_t& cmd)
             {
@@ -624,7 +625,7 @@ namespace magik
             }
         ),
 
-        command<MAGIK_COMMAND_SET_N_GEODESIC_STEP_LIMIT>
+        command<MAGIK_COMMAND_SET_N_GEODESIC_STEP_LIMIT, MAGIK_MUTATING>
         (
             [](command_context_t ctx, const magik_command_set_n_geodesic_step_limit_t& cmd)
             {
@@ -633,7 +634,7 @@ namespace magik
             }
         ),
 
-        command<MAGIK_COMMAND_SET_N_REFLECTED_LIMIT>
+        command<MAGIK_COMMAND_SET_N_REFLECTED_LIMIT, MAGIK_MUTATING>
         (
             [](command_context_t ctx, const magik_command_set_n_reflected_limit_t& cmd)
             {
@@ -708,22 +709,32 @@ namespace magik
         return true;
     }
 
-    static void consume_command_buffer(command_context_t ctx, base_cqs_buffer_t* command_buffer)
+    static void consume_command_buffer(command_context_t ctx, base_cqs_buffer_t* command_buffer, e_magik_cqs_command_application_types application_type)
     {
         command_element_t cmd_element;
-
         size_t playhead = 0;
         size_t command_offset = 0;
 
-        while(extract_command_element(command_buffer, cmd_element, playhead, command_offset)) { cmd_element.apply(ctx, command_buffer->elements.data() + command_offset); }
-
-        command_buffer->elements.clear();
+        while(extract_command_element(command_buffer, cmd_element, playhead, command_offset)) 
+        {
+            if(cmd_element.application_type == application_type)
+            {
+                cmd_element.apply(ctx, command_buffer->elements.data() + command_offset);
+            }
+        }
     }
 
-    void consume_forward_command_buffer(command_context_t ctx)
+    void consume_forward_mutating_commands(command_context_t ctx)
     {
-        if(ctx.cqs_streams.command.is_swap_ready.load(std::memory_order_acquire)) return;
-        consume_command_buffer(ctx, ctx.cqs_streams.command.read);
+        if(ctx.is_swap_ready) return;
+        consume_command_buffer(ctx, ctx.cqs_streams.command.read, MAGIK_MUTATING);
+    }
+
+    void consume_forward_observing_commands(command_context_t ctx)
+    {
+        if(ctx.is_swap_ready) return;
+        consume_command_buffer(ctx, ctx.cqs_streams.command.read, MAGIK_OBSERVING);
+        ctx.cqs_streams.command.read->elements.clear();
         ctx.cqs_streams.command.is_swap_ready.store(true, std::memory_order_release);
     }
 
