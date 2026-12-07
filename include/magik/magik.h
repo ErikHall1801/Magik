@@ -285,12 +285,14 @@ typedef void* (*magik_gl_loader_proc)(const char* name);
 */
 
 /**
-* @brief 
+* @brief Registers a DCC provided GL buffer into a cuda_resource. If the DCC wishes to present the render framebuffer using OpenGL
+* it must create the GL buffer itself and register it before using the map function. Moreover, the DCC is responsible for ensuring
+* that the GL buffer is the correct size. 
 */
 MAGIK_API e_magik_result_types magik_gl_register_buffer(uint32_t gl_buffer_id, void** cuda_resource);
 
 /**
-* @brief 
+* @brief Unregisters a cuda resource. This needs to be done when the DCC, for instance, resized the GL buffer. 
 */
 MAGIK_API e_magik_result_types magik_gl_unregister_buffer(void** cuda_resource);
 
