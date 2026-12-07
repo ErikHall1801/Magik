@@ -11,7 +11,7 @@
 /**
 * [SECTION] Interop initialization
 */
-
+ 
 MAGIK_API e_magik_result_types magik_gl_init(magik_gl_loader_proc loader)
 {
     if(!loader)
@@ -33,7 +33,7 @@ MAGIK_API e_magik_result_types magik_gl_init(magik_gl_loader_proc loader)
 * [SECTION] Info
 */
 
-MAGIK_API void magik_get_system_Info()
+MAGIK_API void magik_get_system_info()
 {
     magik::printf_system_info();
 }
@@ -182,11 +182,6 @@ MAGIK_API e_magik_result_types magik_trace_geodesic(magik_trace_geodesic_contain
 * [SECTION] Command Queue System
 */
 
-MAGIK_API magik_command_header_t magik_make_command_header(uint32_t type, uint32_t size)
-{
-    return {type, size, 0};
-}
-
 MAGIK_API magik_cqs_event_union_t magik_make_event_union()
 {
     magik_cqs_event_union_t u;
@@ -202,6 +197,12 @@ MAGIK_API bool magik_cqs_poll_events(magik_render_manager_t manager, magik_cqs_e
     if(!manager || !event_union) 
     {
         *result = MAGIK_RESULT_INVALID_POINTER;
+        return false;
+    }
+
+    if(manager->cqs_streams.event.is_swap_ready.load(std::memory_order_acquire))
+    {
+        *result = MAGIK_RESULT_SUCCESS; // drained, waiting for the worker to swap
         return false;
     }
 

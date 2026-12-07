@@ -348,7 +348,7 @@ namespace magik
         (
             [](command_context_t ctx, const magik_command_set_kerr_mass_parameter_t& cmd)
             {
-                if(isnan(cmd.mass_parameter) || isinf(cmd.mass_parameter)) {return warning(ctx, cmd.header, MAGIK_RESULT_INVALID_VALUE_RANGE); return;}
+                if(isnan(cmd.mass_parameter) || isinf(cmd.mass_parameter) || (cmd.mass_parameter < 0.0f)) {return warning(ctx, cmd.header, MAGIK_RESULT_INVALID_VALUE_RANGE); return;}
                 raise_update_policy(ctx.wavefront_update_policy, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
                 ctx.stage.relativity_settings.kerr_mass_parameter = cmd.mass_parameter;
             }
@@ -358,7 +358,7 @@ namespace magik
         (
             [](command_context_t ctx, const magik_command_set_kerr_dimensionless_spin_parameter_t& cmd)
             {
-                if(isnan(cmd.dimensionless_spin_parameter) || isinf(cmd.dimensionless_spin_parameter) || (cmd.dimensionless_spin_parameter*cmd.dimensionless_spin_parameter > 1.0f)) {return warning(ctx, cmd.header, MAGIK_RESULT_INVALID_VALUE_RANGE); return;}
+                if(isnan(cmd.dimensionless_spin_parameter) || isinf(cmd.dimensionless_spin_parameter)) {return warning(ctx, cmd.header, MAGIK_RESULT_INVALID_VALUE_RANGE); return;}
                 raise_update_policy(ctx.wavefront_update_policy, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
                 ctx.stage.relativity_settings.kerr_dimensionless_spin_parameter = cmd.dimensionless_spin_parameter;
             }
@@ -426,24 +426,18 @@ namespace magik
             }
         ),
 
-        command<MAGIK_COMMAND_SET_SAMPLE_DOMAIN_MAXIMUM_WAVELENGTH_NM>
+        command<MAGIK_COMMAND_SET_SAMPLE_DOMAIN_WAVELENGTH_RANGE_NM>
         (
-            [](command_context_t ctx, const magik_command_set_sample_domain_maximum_wavelength_nm_t& cmd)
+            [](command_context_t ctx, const magik_command_set_sample_domain_wavelength_range_nm_t& cmd)
             {
-                if(isnan(cmd.maximum_wavelength_nm) || isinf(cmd.maximum_wavelength_nm) || (ctx.stage.color_settings.isi_min_wavelength_nm > cmd.maximum_wavelength_nm) || (cmd.maximum_wavelength_nm < 0.0f)) {return warning(ctx, cmd.header, MAGIK_RESULT_INVALID_VALUE_RANGE); return;}
+                if(isnan(cmd.maximum_wavelength_nm) || isinf(cmd.maximum_wavelength_nm) || isnan(cmd.minimum_wavelength_nm) || isinf(cmd.minimum_wavelength_nm) || (cmd.maximum_wavelength_nm <= cmd.minimum_wavelength_nm) || (cmd.maximum_wavelength_nm <= 0.0f) || (cmd.minimum_wavelength_nm <= 0.0f))
+                {
+                    return warning(ctx, cmd.header, MAGIK_RESULT_INVALID_VALUE_RANGE); return;
+                }
+
                 raise_update_policy(ctx.wavefront_update_policy, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
                 raise_update_policy(ctx.color_pipeline_update_policy, MAGIK_COLOR_PIPELINE_UPDATE_POLICY_STRICT);
                 ctx.stage.color_settings.isi_max_wavelength_nm = cmd.maximum_wavelength_nm;
-            }
-        ),
-
-        command<MAGIK_COMMAND_SET_SAMPLE_DOMAIN_MINIMUM_WAVELENGTH_NM>
-        (
-            [](command_context_t ctx, const magik_command_set_sample_domain_minimum_wavelength_nm_t& cmd)
-            {
-                if(isnan(cmd.minimum_wavelength_nm) || isinf(cmd.minimum_wavelength_nm) || (ctx.stage.color_settings.isi_max_wavelength_nm < cmd.minimum_wavelength_nm) || (cmd.minimum_wavelength_nm < 0.0f)) {return warning(ctx, cmd.header, MAGIK_RESULT_INVALID_VALUE_RANGE); return;}
-                raise_update_policy(ctx.wavefront_update_policy, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
-                raise_update_policy(ctx.color_pipeline_update_policy, MAGIK_COLOR_PIPELINE_UPDATE_POLICY_STRICT);
                 ctx.stage.color_settings.isi_min_wavelength_nm = cmd.minimum_wavelength_nm;
             }
         ),
@@ -715,6 +709,7 @@ namespace magik
 
     void consume_forward_command_buffer(command_context_t ctx)
     {
+        if(ctx.cqs_streams.command.is_swap_ready.load(std::memory_order_acquire)) return
         consume_command_buffer(ctx, ctx.cqs_streams.command.read);
         ctx.cqs_streams.command.is_swap_ready.store(true, std::memory_order_release);
     }

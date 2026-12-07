@@ -102,20 +102,15 @@ namespace magik
             if(e == nullptr){ return false; }
         }
 
-        if constexpr(std::is_same_v<T_header, magik_event_header_t>)
-        {
-            // Logic for that
-            // MAGIK_ASSERT(e != nullptr, "Invalid event pushed");
-        }
-
         const uint32_t* head = static_cast<const uint32_t*>(element);
         size_t start = buffer->elements.size();
 
         uint32_t current_size = buffer->elements.capacity();
         buffer->elements.insert(buffer->elements.end(), head, head + header.size / sizeof(uint32_t));
         uint32_t new_size = buffer->elements.capacity();
+        
         if(current_size != new_size)
-        { 
+        {
             buffer->cycles_since_resize = 0; 
         }
         else

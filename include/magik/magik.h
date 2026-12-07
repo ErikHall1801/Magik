@@ -1,9 +1,10 @@
 #ifndef MAGIK_H
 #define MAGIK_H
 
-#include <stdint.h>
-#include <cstddef>
+#include <stddef.h>
 #include "stdbool.h"
+#include <cstddef>
+#include <stdint.h>
 
 #if defined(_WIN32)
     #if defined(MAGIK_BUILD_DLL)
@@ -76,7 +77,7 @@ typedef enum e_magik_result_types
     MAGIK_RESULT_DEVICE_LOST = 202,
 
     // Command queue system 400 - 499
-    MAGIK_RESULT_COMMAND_REJECTED = 401,
+    MAGIK_RESULT_COMMAND_REJECTED = 400,
     MAGIK_RESULT_PACKED_COMMAND_NOT_ALLIGNED = 401,
     MAGIK_RESULT_COMMAND_DROPPED = 402,
     MAGIK_RESULT_COMMAND_BUFFER_ALLOCATION_FAILED = 403,
@@ -128,7 +129,7 @@ typedef enum e_magik_result_types
 * @brief Prints system info to the console
 * 
 */
-MAGIK_API void magik_get_system_Info();
+MAGIK_API void magik_get_system_info();
 
 
 
@@ -145,7 +146,7 @@ MAGIK_API void magik_get_system_Info();
 * @param [out] as_char Formated char of the version number and codename, MAJOR.MINOR.REVISION - Codename, for example "Magik ! 0.1.0 -
 * Rhapsody" 
 * 
-* @return MAGIK_SUCCESS
+* @return MAGIK_RESULT_SUCCESS
 */
 MAGIK_API e_magik_result_types magik_get_version(uint32_t* major, uint32_t* minor, uint32_t* revision, const char** as_char);
 
@@ -177,7 +178,7 @@ typedef struct magik_render_manager* magik_render_manager_t;
 /**
 * @brief Creates a render manager based on a descriptor. 
 * 
-* @return MAGIK_SUCCESS, MAGIK_INVALID_CUDA_DEVICE, MAGIK_ERROR_COMMAND_BUFFER_ALLOCATION_FAILED
+* @return MAGIK_RESULT_SUCCESS, MAGIK_INVALID_CUDA_DEVICE, MAGIK_ERROR_COMMAND_BUFFER_ALLOCATION_FAILED
 * 
 * @warning Calling this function automatically launches Magik's worker thread which will be ideling until the DCC has created a valid 
 * render context using the command queue system. The CQS is configured in this function call as well.
@@ -277,12 +278,13 @@ typedef void* (*magik_gl_loader_proc)(const char* name);
 * 
 * @param [in] loader A function which returns the address of a named OpenGL entry point.
 *
-* @return MAGIK_SUCCESS, MAGIK_ERROR_INVALID_POINTER, MAGIK_ERROR_GL_LOADER_FAILED
+* @return MAGIK_RESULT_SUCCESS, MAGIK_ERROR_INVALID_POINTER, MAGIK_ERROR_GL_LOADER_FAILED
 *
 * @warning Magik links its own copy of the OpenGL loader, so the host application loading OpenGL for itself does not load Magiks. Call 
 * this once, with the OpenGL context current on the calling thread, before magik_get_system_Info() or usage of OpenGL - CUDA related 
 * API functions. 
 */
+MAGIK_API e_magik_result_types magik_gl_init(magik_gl_loader_proc loader);
 
 /**
 * @brief Registers a DCC provided GL buffer into a cuda_resource. If the DCC wishes to present the render framebuffer using OpenGL
@@ -297,7 +299,7 @@ MAGIK_API e_magik_result_types magik_gl_register_buffer(uint32_t gl_buffer_id, v
 MAGIK_API e_magik_result_types magik_gl_unregister_buffer(void** cuda_resource);
 
 /**
-* @brief Transfers a CUDA device pointer to a GL buffer provided by the DCC. 
+* @brief Transfers a CUDA device pointer to a GL buffer provided by the DCC. This only works for device or unified memory types ! 
 */
 MAGIK_API e_magik_result_types magik_gl_map_cuda_resource(void* cuda_resource, const void* d_ptr, size_t size_of_buffer);
 
@@ -462,22 +464,6 @@ typedef enum e_magik_cqs_command_types
     MAGIK_COMMAND_RELEASE_SESSION_HANDLE = 1005,
 
     /**
-    * @brief Requests the current renderbuffer to be sent 
-    * back over the CQS event stream. 
-    * The associated struct contains the field "session_handle"
-    * which allows the DCC to reuse allocated memory. When the 
-    * handle is 0 Magik will allocate a new block of memory for 
-    * the command, then generate a none zero handle for it. This
-    * handle uniqely identifies a block of memory Magik allocated
-    * for the DCC. When the DCC sends this command again and uses
-    * the handle returned by the associated event, Magik will reuse
-    * the already alloacted memory (or potentially realloc). 
-    * 
-    * The DCC can create a swapchain using the CQS by resubmitting 
-    * this command with the desired handle. 
-    */
-
-    /**
     * @brief Requests the current renderbuffer to be send to the DCC over the CQS event stream. The struct associated with this command contains 
     * a "session handle" field. This member is the key into Magik's interal borrow registry and allows it to reuse memory. If the field is set
     * to 0 Magik will treat this as a new request and allocate memory for the buffer. If it is none zero Magik will attempt to find to reuse
@@ -586,7 +572,7 @@ typedef enum e_magik_cqs_command_types
     MAGIK_COMMAND_SET_CAMERA_ORIENTATION = 5002,
 
     /**
-    * @brief Set the resolution of the camera, values less than 2 are guarded against.
+    * @brief Set the resolution of the camera, values less or equal to 2 are guarded against.
     */
     MAGIK_COMMAND_SET_CAMERA_RESOLUTION = 5003,
 
@@ -607,8 +593,7 @@ typedef enum e_magik_cqs_command_types
     * @brief Sets the bounds of the spectral domain in which Magik samples random wavelengths. This range should generally be the same as the 
     * chosen color matching function. The values need to be provided in nanometres. 
     */
-    MAGIK_COMMAND_SET_SAMPLE_DOMAIN_MAXIMUM_WAVELENGTH_NM = 6001,
-    MAGIK_COMMAND_SET_SAMPLE_DOMAIN_MINIMUM_WAVELENGTH_NM = 6002,
+    MAGIK_COMMAND_SET_SAMPLE_DOMAIN_WAVELENGTH_RANGE_NM = 6001,
     
     /**
     * @brief Magik samples individual wavelengths continiously in the user-defined domain. Yet the spectral radiance, per sample energy, is 
@@ -642,7 +627,7 @@ typedef enum e_magik_cqs_command_types
     MAGIK_COMMAND_SET_VIEW_TRANSFORM_GT7_MODE = 6304,
     MAGIK_COMMAND_SET_VIEW_TRANSFORM_GT7_SDR_PAPER_WHITE_BALANCE = 6305,
     MAGIK_COMMAND_SET_VIEW_TRANSFORM_GT7_REFERENCE_LUMINANCE = 6306,
-    MAGIK_COMMAND_SET_VIEW_TRANSFORM_GT7_JZAZBZ_EXPONENT_SCALE_FACTOR = 6407,
+    MAGIK_COMMAND_SET_VIEW_TRANSFORM_GT7_JZAZBZ_EXPONENT_SCALE_FACTOR = 6307,
 
     MAGIK_COMMAND_SET_VIEW_TRANSFORM_AGX_LOOK = 6308,
 
@@ -653,6 +638,7 @@ typedef enum e_magik_cqs_command_types
     // ########################
     /**
     * @brief The number of samples evaluated before Magik automatically changes state to "IDLE". Note, "0" samples does not mean "infinite".
+    * It means "zero samples". There is no value for continious rendering ! 
     */
     MAGIK_COMMAND_SET_N_SAMPLE_LIMIT = 7000,
 
@@ -663,7 +649,7 @@ typedef enum e_magik_cqs_command_types
     MAGIK_COMMAND_SET_N_GEODESIC_STEP_LIMIT = 7001,
     
     /**
-    * @brief Sets the maximum number of reflections. 
+    * @brief Sets the maximum number of reflections.
     */
     MAGIK_COMMAND_SET_N_REFLECTED_LIMIT = 7002,
 
@@ -678,8 +664,7 @@ typedef enum e_magik_cqs_command_types
 * @brief Command data types. 
 * 
 * @warning The user should not populate this struct themselves but instead utilize the provided make_command_header() function. The header 
-* contains information Magik needs to generate when the push function is called. Setting the global_sequence_slot or handle manually will 
-* result in problems. 
+* contains information Magik needs to generate when the push function is called. 
 */
 typedef struct MAGIK_ALIGN8 magik_command_header_t
 {
@@ -687,11 +672,6 @@ typedef struct MAGIK_ALIGN8 magik_command_header_t
     uint32_t size; // Size of the whole struct, including the header
     uint64_t user_handle; // An arbitrary value set by the user to, for example, identify specific commands in the event stream
 } magik_command_header_t;
-
-/**
-* @brief Generates a correct command header 
-*/
-MAGIK_API magik_command_header_t magik_make_command_header(uint32_t type, uint32_t size);
 
 // ##################################
 // ### 1000-1999 Basic operations ###
@@ -868,17 +848,12 @@ typedef struct MAGIK_ALIGN8 magik_command_set_n_intrinsic_spectral_irradiance_bi
     uint32_t n_isi_bin; // Recommended value: 24
 } magik_command_set_n_intrinsic_spectral_irradiance_bin_t;
 
-typedef struct MAGIK_ALIGN8 magik_command_set_sample_domain_maximum_wavelength_nm_t
+typedef struct MAGIK_ALIGN8 magik_command_set_sample_domain_wavelength_range_nm_t
 {
     magik_command_header_t header;
     float maximum_wavelength_nm; // Recommended value: 830.0f
-} magik_command_set_sample_domain_maximum_wavelength_nm_t;
-
-typedef struct MAGIK_ALIGN8 magik_command_set_sample_domain_minimum_wavelength_nm_t
-{
-    magik_command_header_t header;
     float minimum_wavelength_nm; // Recommended value: 380.0f
-} magik_command_set_sample_domain_minimum_wavelength_nm_t;
+} magik_command_set_sample_domain_wavelength_range_nm_t;
 
 typedef struct MAGIK_ALIGN8 magik_command_set_redistribution_standard_deviation_nm_t
 {
@@ -1006,7 +981,7 @@ typedef struct MAGIK_ALIGN8 magik_command_set_n_reflected_limit_t
 * response to a specific command the user handle will be included. This allows the DCC to distingush the same event from different commands. 
 * For example, if the DCC requested two different AOVs to be send back, those will arrive in the same event struct. The user handle allows 
 * the DCC to identify them.
-* The event enum range is [10000 - 19999]
+* The event enum range is [10000 - 12999]
 */
 typedef enum e_magik_cqs_event_types
 {
@@ -1028,10 +1003,6 @@ typedef enum e_magik_cqs_event_types
     // ##############################################
     // ### 11000 - 11999 Performance & statistics ###
     // ##############################################
-    /**
-    * @brief Simple contracts are those for which the payload, the data spinning in the CCS, fits into the command itself. 
-    */
-    MAGIK_EVENT_CYCLE_TIME = 11000,
 
     // ############################
     // ### 12000 - 12999 Memory ###
@@ -1074,12 +1045,7 @@ typedef struct MAGIK_ALIGN8 magik_event_error_t
 
 // ##############################################
 // ### 11000 - 11999 Performance & statistics ###
-// ##############################################
-typedef struct MAGIK_ALIGN8 magik_event_cycle_time_t
-{
-    magik_event_header_t header;
-    double time_ms;
-} magik_event_cycle_time_t;
+// ############################################## 
 
 // ############################
 // ### 11999 - 12999 Memory ###
@@ -1119,7 +1085,6 @@ typedef struct magik_cqs_event_union_t
         // ##############################################
         // ### 11000 - 11999 Performance & statistics ###
         // ##############################################
-        magik_event_cycle_time_t magik_event_cycle_time; 
 
         // ############################
         // ### 11999 - 12999 Memory ###
@@ -1148,12 +1113,8 @@ MAGIK_API bool magik_cqs_poll_events(magik_render_manager_t manager, magik_cqs_e
 * @param [in] manager Previously initialized Magik render manager
 * @param [in] command Dedicated struct which includes the command type itself.  
 * 
-* @return MAGIK_SUCCESS, MAGIK_ERROR_COMMAND_BUFFER_OVERFLOW, MAGIK_ERROR_INVALID_COMMAND, MAGIK_ERROR_PACKED_COMMAND_NOT_ALLIGNED, 
+* @return MAGIK_RESULT_SUCCESS, MAGIK_ERROR_INVALID_COMMAND, MAGIK_ERROR_PACKED_COMMAND_NOT_ALLIGNED, 
 * MAGIK_ERROR_INVALID_POINTER
-* 
-* @warning  By default this function returns MAGIK_ERROR_COMMAND_BUFFER_OVERFLOW if the size of the most recently pushed command 
-* exceeds the space occupied by previous commands issued during the dispatch cycle. This behaivor can be disabled by adding setting 
-* the "drop_overflows" bool during the configuration to true. In which case the function returns MAGIK_SUCCESS. 
 */
 MAGIK_API e_magik_result_types magik_cqs_push_command(magik_render_manager_t manager, const void* command);
 
