@@ -282,8 +282,8 @@ namespace magik
 
         while(manager->is_nominal())
         {
-            auto cmd_args = process_command_buffers_t::create(manager);
-            process_mutating_commands(cmd_args);
+            auto pcb_args = process_command_buffers_t::create(manager);
+            process_mutating_commands(pcb_args);
 
             apply_update_policy(apply_update_policy_t::create(manager));
 
@@ -293,7 +293,7 @@ namespace magik
 
             splat_to_renderbuffer(splat_to_renderbuffer_t::create(manager));
 
-            process_observering_commands(cmd_args);
+            process_observering_commands(pcb_args);
 
             dispatch_event_buffer(dispatch_event_buffer_t::create(manager));
         }

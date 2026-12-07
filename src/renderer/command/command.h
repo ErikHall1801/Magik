@@ -108,6 +108,9 @@ namespace magik
             auto* e = find_command(static_cast<uint32_t>(header.type));
             MAGIK_ASSERT(e != nullptr, "Invalid command pushed");
             if(e == nullptr){ return false; }
+
+            MAGIK_ASSERT(e->size == header.size, "Command size mismatch");
+            if(e->size != header.size){ return false; }
         }
 
         const uint32_t* head = static_cast<const uint32_t*>(element);
@@ -116,7 +119,7 @@ namespace magik
         uint32_t current_size = buffer->elements.capacity();
         buffer->elements.insert(buffer->elements.end(), head, head + header.size / sizeof(uint32_t));
         uint32_t new_size = buffer->elements.capacity();
-        
+
         if(current_size != new_size)
         {
             buffer->cycles_since_resize = 0; 

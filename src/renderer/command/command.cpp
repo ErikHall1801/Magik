@@ -109,57 +109,9 @@ namespace magik
 
     constexpr auto command_registry = std::to_array<command_element_t>
     ({
-        // ##################################
-        // ### 1000-1999 Basic operations ###
-        // ##################################
-        command<MAGIK_COMMAND_SET_STATE_RENDER, MAGIK_MUTATING>
-        (
-            [](command_context_t ctx, const magik_command_set_state_render_t& cmd)
-            {
-                ctx.activity_type = MAGIK_RENDERING;
-            }
-        ),
-
-        command<MAGIK_COMMAND_SET_STATE_PAUSE, MAGIK_MUTATING>
-        (
-            [](command_context_t ctx, const magik_command_set_state_pause_t& cmd)
-            {
-                ctx.activity_type = MAGIK_USER_PAUSE;
-            }
-        ),
-
-        command<MAGIK_COMMAND_CLEAR_RENDER_BUFFER, MAGIK_MUTATING>
-        (
-            [](command_context_t ctx, const magik_command_clear_render_buffer_t& cmd)
-            {
-                raise_update_policy(ctx.wavefront_update_policy, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
-            }
-        ),
-
-        command<MAGIK_COMMAND_ADD_AOV, MAGIK_MUTATING>
-        (
-            [](command_context_t ctx, const magik_command_add_aov_t& cmd)
-            {
-                std::string aov_name(cmd.name, cmd.length_of_name);
-                if(ctx.render_framebuffer.aov_collection.find(aov_name) != ctx.render_framebuffer.aov_collection.end()){warning(ctx, cmd.header, MAGIK_RESULT_AOV_NAME_COLLISION); return;}
-                magik::render_framebuffer_base_t fb;
-                fb.channels = cmd.channels;
-                ctx.render_framebuffer.aov_collection.emplace(aov_name, fb);
-                raise_update_policy(ctx.render_framebuffer_update_policy, MAGIK_FRAMEBUFFER_UPDATE_POLICY_REALLOC_RENDERBUFFER);
-            }
-        ),
-
-        command<MAGIK_COMMAND_REMOVE_AOV, MAGIK_MUTATING>
-        (
-            [](command_context_t ctx, const magik_command_remove_aov_t& cmd)
-            {
-                std::string aov_name(cmd.name, cmd.length_of_name);
-                if(ctx.render_framebuffer.aov_collection.find(aov_name) == ctx.render_framebuffer.aov_collection.end()){warning(ctx, cmd.header, MAGIK_RESULT_UNKNOWN_AOV_NAME); return;}
-                ctx.render_framebuffer.aov_collection.erase(aov_name);
-                raise_update_policy(ctx.render_framebuffer_update_policy, MAGIK_FRAMEBUFFER_UPDATE_POLICY_REALLOC_RENDERBUFFER);
-            }
-        ),
-
+        // ##########################
+        // ### 1000 - 1999 Memory ###
+        // ##########################
         command<MAGIK_COMMAND_RELEASE_SESSION_HANDLE, MAGIK_MUTATING>
         (
             [](command_context_t ctx, const magik_command_release_session_handle_t& cmd)
@@ -171,6 +123,29 @@ namespace magik
             }
         ),
 
+
+
+        // ############################################
+        // ### 2000 - 2999 Performance & statistics ###
+        // ############################################
+        command<MAGIK_COMMAND_SUBMIT_STATUS_AND_ACTIVITY, MAGIK_OBSERVING>
+        (
+            [](command_context_t ctx, const magik_command_submit_status_and_activity_t& cmd)
+            {
+                magik_event_status_and_activity_submission_t evt{};
+                evt.header = magik_event_header_t{MAGIK_EVENT_STATUS_AND_ACTIVITY_SUBMISSION, sizeof(magik_event_status_and_activity_submission_t), cmd.header.user_handle};
+                evt.activity = ctx.activity_type;
+                evt.status = ctx.status;
+                evt.status_reason = ctx.status_reason;
+                push_element<magik_event_header_t>(ctx.cqs_streams.event.write, &evt);
+            }
+        ),
+
+
+
+        // ##############################################
+        // ### 3000 - 3999 Render framebuffers & AOVs ###
+        // ##############################################
         command<MAGIK_COMMAND_SUBMIT_RENDER_FRAMEBUFFER, MAGIK_OBSERVING>
         (
             [](command_context_t ctx, const magik_command_submit_render_framebuffer_t& cmd)
@@ -238,37 +213,64 @@ namespace magik
             }
         ),
 
-        command<MAGIK_COMMAND_SUBMIT_STATUS_AND_ACTIVITY, MAGIK_OBSERVING>
+        command<MAGIK_COMMAND_CLEAR_RENDER_BUFFER, MAGIK_MUTATING>
         (
-            [](command_context_t ctx, const magik_command_submit_status_and_activity_t& cmd)
+            [](command_context_t ctx, const magik_command_clear_render_buffer_t& cmd)
             {
-                magik_event_status_and_activity_submission_t evt{};
-                evt.header = magik_event_header_t{MAGIK_EVENT_STATUS_AND_ACTIVITY_SUBMISSION, sizeof(magik_event_status_and_activity_submission_t), cmd.header.user_handle};
-                evt.activity = ctx.activity_type;
-                evt.status = ctx.status;
-                evt.status_reason = ctx.status_reason;
-                push_element<magik_event_header_t>(ctx.cqs_streams.event.write, &evt);
+                raise_update_policy(ctx.wavefront_update_policy, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
             }
         ),
 
-        // ################################
-        // ### 2000-2999 Built-in tests ###
-        // ################################
-        command<MAGIK_COMMAND_PRINTF, MAGIK_MUTATING>
+        command<MAGIK_COMMAND_ADD_AOV, MAGIK_MUTATING>
         (
-            [](command_context_t ctx, const magik_command_printf_t& cmd)
+            [](command_context_t ctx, const magik_command_add_aov_t& cmd)
             {
-                if(cmd.length_of_text < 512) printf("%.*s \n", cmd.length_of_text, cmd.text);
+                std::string aov_name(cmd.name, cmd.length_of_name);
+                if(ctx.render_framebuffer.aov_collection.find(aov_name) != ctx.render_framebuffer.aov_collection.end()){warning(ctx, cmd.header, MAGIK_RESULT_AOV_NAME_COLLISION); return;}
+                magik::render_framebuffer_base_t fb;
+                fb.channels = cmd.channels;
+                ctx.render_framebuffer.aov_collection.emplace(aov_name, fb);
+                raise_update_policy(ctx.render_framebuffer_update_policy, MAGIK_FRAMEBUFFER_UPDATE_POLICY_REALLOC_RENDERBUFFER);
             }
         ),
 
-        // ##########################
-        // ### 3000-3999 Settings ###
-        // ##########################
+        command<MAGIK_COMMAND_REMOVE_AOV, MAGIK_MUTATING>
+        (
+            [](command_context_t ctx, const magik_command_remove_aov_t& cmd)
+            {
+                std::string aov_name(cmd.name, cmd.length_of_name);
+                if(ctx.render_framebuffer.aov_collection.find(aov_name) == ctx.render_framebuffer.aov_collection.end()){warning(ctx, cmd.header, MAGIK_RESULT_UNKNOWN_AOV_NAME); return;}
+                ctx.render_framebuffer.aov_collection.erase(aov_name);
+                raise_update_policy(ctx.render_framebuffer_update_policy, MAGIK_FRAMEBUFFER_UPDATE_POLICY_REALLOC_RENDERBUFFER);
+            }
+        ),
 
-        // ############################
-        // ### 4000-4999 Relativity ###
-        // ############################
+
+
+        // ##########################
+        // ### 4000 - 4999 Worker ###
+        // ##########################
+        command<MAGIK_COMMAND_SET_STATE_RENDER, MAGIK_MUTATING>
+        (
+            [](command_context_t ctx, const magik_command_set_state_render_t& cmd)
+            {
+                ctx.activity_type = MAGIK_RENDERING;
+            }
+        ),
+
+        command<MAGIK_COMMAND_SET_STATE_PAUSE, MAGIK_MUTATING>
+        (
+            [](command_context_t ctx, const magik_command_set_state_pause_t& cmd)
+            {
+                ctx.activity_type = MAGIK_USER_PAUSE;
+            }
+        ),
+
+
+
+        // ###############################################
+        // ### 5000 - 5999 Stage - Relativity settings ###
+        // ###############################################
         command<MAGIK_COMMAND_SET_METRIC, MAGIK_MUTATING>
         (
             [](command_context_t ctx, const magik_command_set_metric_t& cmd)
@@ -378,9 +380,11 @@ namespace magik
             }
         ),
 
-        // ########################
-        // ### 5000-5999 Camera ###
-        // ########################
+
+
+        // ###########################################
+        // ### 6000 - 6999 Stage - Camera settings ###
+        // ###########################################
         command<MAGIK_COMMAND_SET_ACTIVE_CAMERA, MAGIK_MUTATING>
         (
             [](command_context_t ctx, const magik_command_set_active_camera_t& cmd)
@@ -426,9 +430,11 @@ namespace magik
             }
         ),
 
-        // #######################
-        // ### 6000-6999 Color ###
-        // #######################
+
+
+        // ##########################################
+        // ### 7000 - 7999 Stage - Color settings ###
+        // ##########################################
         command<MAGIK_COMMAND_SET_N_INTRINSIC_SPECTRAL_IRRADIANCE_BIN, MAGIK_MUTATING>
         (
             [](command_context_t ctx, const magik_command_set_n_intrinsic_spectral_irradiance_bin_t& cmd)
@@ -613,9 +619,11 @@ namespace magik
             }
         ),
 
-        // ########################
-        // ### 7000-7999 Render ###
-        // ######################## 
+
+
+        // ###########################################
+        // ### 8000 - 8999 Stage - Render settings ###
+        // ###########################################
         command<MAGIK_COMMAND_SET_N_SAMPLE_LIMIT, MAGIK_MUTATING>
         (
             [](command_context_t ctx, const magik_command_set_n_sample_limit_t& cmd)

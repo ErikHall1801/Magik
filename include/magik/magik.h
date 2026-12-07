@@ -424,45 +424,35 @@ typedef enum e_magik_cqs_memory_types
 * @brief The list of all commands the DCC can issue to Magik. Commands are either "Fire and Forget" or will intentionally put a response
 * on the event stream. For example, when the DCC requests Magik to submit the renderbuffer, at some point in the near future an event will
 * appear in the stream which carries the buffer. 
-* The enum values for command types span the range [1000 - 9999]
+* The enum values for command types span the range [1000 - 19999]
 */
 typedef enum e_magik_cqs_command_types
 {
-    // ##################################
-    // ### 1000-1999 Basic operations ###
-    // ##################################
-    /**
-    * @brief Sets the internal render flag to "Rendering"
-    */
-    MAGIK_COMMAND_SET_STATE_RENDER = 1000,
-
-    /**
-    * @brief Sets the internal render flag to "Pause"
-    */
-    MAGIK_COMMAND_SET_STATE_PAUSE = 1001,
-
-    /**
-    * @brief Force clears the render buffer
-    */
-    MAGIK_COMMAND_CLEAR_RENDER_BUFFER = 1002, 
-
-    /**
-    * @brief Add new AOV
-    */
-    MAGIK_COMMAND_ADD_AOV = 1003,
-
-    /**
-    * @brief Delete AOV
-    */
-    MAGIK_COMMAND_REMOVE_AOV = 1004,
-
+    // ##########################
+    // ### 1000 - 1999 Memory ###
+    // ##########################
     /**
     * @brief This command instructs Magik to release memory associated with a previously returned handle from the event stream. The DCC is 
     * not strictly requiered to release all handles, since Magik keeps track of all allocations internally and will release everything on 
     * shutdown. It is however recommended to do so. Magik is guarenteed to not release memory itself before the call to shutdown.  
     */
-    MAGIK_COMMAND_RELEASE_SESSION_HANDLE = 1005,
+    MAGIK_COMMAND_RELEASE_SESSION_HANDLE = 1000,
 
+
+
+    // ############################################
+    // ### 2000 - 2999 Performance & statistics ###
+    // ############################################
+    /**
+    * @brief Requests the renderers current status and activity. 
+    */
+    MAGIK_COMMAND_SUBMIT_STATUS_AND_ACTIVITY = 2000,
+
+
+
+    // ##############################################
+    // ### 3000 - 3999 Render framebuffers & AOVs ###
+    // ##############################################
     /**
     * @brief Requests the current renderbuffer to be send to the DCC over the CQS event stream. The struct associated with this command contains 
     * a "session handle" field. This member is the key into Magik's interal borrow registry and allows it to reuse memory. If the field is set
@@ -475,130 +465,139 @@ typedef enum e_magik_cqs_command_types
     * returned to Magik ! 
     * The DCC can create a swapchain using the CQS by resubmitting this command, with the same handle, over and over again. 
     */
-    MAGIK_COMMAND_SUBMIT_RENDER_FRAMEBUFFER = 1006,
+    MAGIK_COMMAND_SUBMIT_RENDER_FRAMEBUFFER = 3000,
 
     /**
-    * @brief Requests the renderers current status and activity. 
+    * @brief Force clears the render buffer
     */
-    MAGIK_COMMAND_SUBMIT_STATUS_AND_ACTIVITY = 1007,
+    MAGIK_COMMAND_CLEAR_RENDER_BUFFER = 3001, 
 
-
-
-    // ################################
-    // ### 2000-2999 Built-in tests ###
-    // ################################
     /**
-    * @brief Prints a char string from the worker thread
+    * @brief Add new AOV
     */
-    MAGIK_COMMAND_PRINTF = 2000,
+    MAGIK_COMMAND_ADD_AOV = 3002,
+
+    /**
+    * @brief Delete AOV
+    */
+    MAGIK_COMMAND_REMOVE_AOV = 3003,
 
 
 
-    // #######################
-    // ### 3000-3999 Stage ###
-    // #######################
+    // ##########################
+    // ### 4000 - 4999 Worker ###
+    // ##########################
+    /**
+    * @brief Sets the internal render flag to "Rendering"
+    */
+    MAGIK_COMMAND_SET_STATE_RENDER = 4000,
+
+    /**
+    * @brief Sets the internal render flag to "Pause"
+    */
+    MAGIK_COMMAND_SET_STATE_PAUSE = 2001,
 
 
 
-    // ############################
-    // ### 4000-4999 Relativity ###
-    // ############################
+    // ###############################################
+    // ### 5000 - 5999 Stage - Relativity settings ###
+    // ###############################################
     /**
     * @brief Sets the global spacetime metric
     */
-    MAGIK_COMMAND_SET_METRIC = 4000,
+    MAGIK_COMMAND_SET_METRIC = 5000,
 
     /**
     * @brief Sets the integrators tolerances and maximum number of per iteration substeps. 
     */
-    MAGIK_COMMAND_SET_ABSOLUTE_ERROR_TOLERANCE = 4100,
-    MAGIK_COMMAND_SET_RELATIVE_ERROR_TOLERANCE = 4101,
-    MAGIK_COMMAND_SET_MAX_SUBSTEPS = 4102,
+    MAGIK_COMMAND_SET_ABSOLUTE_ERROR_TOLERANCE = 5100,
+    MAGIK_COMMAND_SET_RELATIVE_ERROR_TOLERANCE = 5101,
+    MAGIK_COMMAND_SET_MAX_SUBSTEPS = 5102,
 
     /**
     * @brief Sets the observers, cameras, local proper velocity. This velocity can nominally exceed the speed of light which leads to correct
     * looking but unphysical results. Magik does not enforce a local proper velocity smaller than c however.  
     */
-    MAGIK_COMMAND_SET_OBSERVER_LOCAL_PROPER_VELOCITY = 4200,
+    MAGIK_COMMAND_SET_OBSERVER_LOCAL_PROPER_VELOCITY = 5200,
 
     /**
     * @brief Set the radius of the celestial sphere centered about the observer. 
     */
-    MAGIK_COMMAND_SET_CELESTIAL_SPHERE_RADIUS = 4300,
+    MAGIK_COMMAND_SET_CELESTIAL_SPHERE_RADIUS = 5300,
 
     /**
     * @brief Sets the schwarzschild black hole event horizon scale multiplier. This value cannot be less than 1. The scalar increases the size of 
     * the horizon slightly to prevent geodesics from taking too long to hit the boundary. 
     */
-    MAGIK_COMMAND_SET_SCHWARZSCHILD_EVENT_HORIZON_SCALAR = 4400,
+    MAGIK_COMMAND_SET_SCHWARZSCHILD_EVENT_HORIZON_SCALAR = 5400,
 
     /** 
     * @brief Sets the schwarzschild black holes mass parameter in kg. Magik supports a negative mass. This is a mathematically valid, if physically 
     * meaningless solution.  
     */
-    MAGIK_COMMAND_SET_SCHWARZSCHILD_MASS_PARAMETER = 4401,
+    MAGIK_COMMAND_SET_SCHWARZSCHILD_MASS_PARAMETER = 5401,
     
     /**
     * @brief Sets the Kerr black hole event horizon scalar. This value cannot be smaller than 1. It artifically scales the event horizon to  ensure 
     * geodesics terminate without spending hundreds of steps orbiting. 
     */
-    MAGIK_COMMAND_SET_KERR_EVENT_HORIZON_SCALAR = 4402,
+    MAGIK_COMMAND_SET_KERR_EVENT_HORIZON_SCALAR = 5402,
     
     /**
     * @brief Sets the kerr black hole's mass parameter in kg. This value cannot be negative. 
     */
-    MAGIK_COMMAND_SET_KERR_MASS_PARAMETER = 4403,
+    MAGIK_COMMAND_SET_KERR_MASS_PARAMETER = 5403,
     
     /**
     * @brief Sets the kerr black hole's dimensionless spin parameter. Conventionally the spin parameter would be denoted as the angular momentum over 
     * mass. The angular momentum is factored out to arrive at a dimensionless quantity. For physical results use values between -1 and 1. Values outside 
     * this range are rendered and represent a naked singularity. 
     */
-    MAGIK_COMMAND_SET_KERR_DIMENSIONLESS_SPIN_PARAMETER = 4404,
+    MAGIK_COMMAND_SET_KERR_DIMENSIONLESS_SPIN_PARAMETER = 5404,
 
 
-    
-    // ########################
-    // ### 5000-5999 Camera ###
-    // ########################
+
+    // ###########################################
+    // ### 6000 - 6999 Stage - Camera settings ###
+    // ###########################################
     /**
     * @brief Set the active camera id
     */
-    MAGIK_COMMAND_SET_ACTIVE_CAMERA = 5000,
+    MAGIK_COMMAND_SET_ACTIVE_CAMERA = 6000,
 
     /**
     * @brief Set the position of a camera
     */
-    MAGIK_COMMAND_SET_CAMERA_POSITION = 5001,
+    MAGIK_COMMAND_SET_CAMERA_POSITION = 6001,
 
     /**
     * @brief Set the pitch, yaw and roll of a camera
     */
-    MAGIK_COMMAND_SET_CAMERA_ORIENTATION = 5002,
+    MAGIK_COMMAND_SET_CAMERA_ORIENTATION = 6002,
 
     /**
     * @brief Set the resolution of the camera, values less or equal to 2 are guarded against.
     */
-    MAGIK_COMMAND_SET_CAMERA_RESOLUTION = 5003,
+    MAGIK_COMMAND_SET_CAMERA_RESOLUTION = 6003,
 
 
 
-    // #######################
-    // ### 6000-6999 Color ###
-    // #######################
+    // ##########################################
+    // ### 7000 - 7999 Stage - Color settings ###
+    // ##########################################
     /**
     * @brief Magik accumulates irradiance, energy, onto a per pixel buffer whoms dimensions are set by this command. The bins are equally spaced 
     * apart in the spectral domain. A higher number of bins results in higher color accuracy, yet a count past 36 runs into deminishing returns. 
     * "Intrinsic" in this case simply refers to the fact Magik does not accumulate raw irradiance, but instead the energy after having passed 
     * through the sensor. This means the sensor specific response, such as Halation, is baked into the buffer.
     */
-    MAGIK_COMMAND_SET_N_INTRINSIC_SPECTRAL_IRRADIANCE_BIN = 6000,
+    MAGIK_COMMAND_SET_N_INTRINSIC_SPECTRAL_IRRADIANCE_BIN = 7000,
 
     /**
     * @brief Sets the bounds of the spectral domain in which Magik samples random wavelengths. This range should generally be the same as the 
     * chosen color matching function. The values need to be provided in nanometres. 
     */
-    MAGIK_COMMAND_SET_SAMPLE_DOMAIN_WAVELENGTH_RANGE_NM = 6001,
+    MAGIK_COMMAND_SET_SAMPLE_DOMAIN_WAVELENGTH_RANGE_NM = 7001,
     
     /**
     * @brief Magik samples individual wavelengths continiously in the user-defined domain. Yet the spectral radiance, per sample energy, is 
@@ -606,63 +605,57 @@ typedef enum e_magik_cqs_command_types
     * added to the closest bin, but redistributed across adjacent ones. The kernel used is a gaussian normal distribution. The SD of which is set 
     * by this command and measured in nanometre. 
     */
-    MAGIK_COMMAND_SET_REDISTRIBUTION_STANDARD_DEVIATION_NM = 6003,
+    MAGIK_COMMAND_SET_REDISTRIBUTION_STANDARD_DEVIATION_NM = 7003,
 
     /**
     * @brief Set the color matching function Magik uses to convert the intrinsic spectral irradiance buffer into the CIE color system. 
     */
-    MAGIK_COMMAND_SET_COLOR_MATCHING_FUNCTION = 6100,
+    MAGIK_COMMAND_SET_COLOR_MATCHING_FUNCTION = 7100,
 
     /**
     * @brief I dont know what to write here. These all explain themselves. 
     */
-    MAGIK_COMMAND_SET_SCENE_COLORSPACE = 6101,
-    MAGIK_COMMAND_SET_VIEW_TRANSFORM = 6102,
-    MAGIK_COMMAND_SET_DISPLAY_COLORSPACE = 6103,
-    MAGIK_COMMAND_SET_OUTPUT_FORMAT = 6104,
+    MAGIK_COMMAND_SET_SCENE_COLORSPACE = 7101,
+    MAGIK_COMMAND_SET_VIEW_TRANSFORM = 7102,
+    MAGIK_COMMAND_SET_DISPLAY_COLORSPACE = 7103,
+    MAGIK_COMMAND_SET_OUTPUT_FORMAT = 7104,
 
-    MAGIK_COMMAND_SET_WHITE_BALANCE_WHITE_POINT = 6200,
-    MAGIK_COMMAND_SET_WHITE_BALANCE_TINT = 6201,
+    MAGIK_COMMAND_SET_WHITE_BALANCE_WHITE_POINT = 7200,
+    MAGIK_COMMAND_SET_WHITE_BALANCE_TINT = 7201,
 
-    MAGIK_COMMAND_SET_VIEW_TRANSFORM_REINHARD_EXTENDED_WHITE_LUMINANCE = 6300,
+    MAGIK_COMMAND_SET_VIEW_TRANSFORM_REINHARD_EXTENDED_WHITE_LUMINANCE = 7300,
 
-    MAGIK_COMMAND_SET_VIEW_TRANSFORM_KHRONOS_PBR_NEUTRAL_START_COMPRESSION = 6301,
-    MAGIK_COMMAND_SET_VIEW_TRANSFORM_KHRONOS_PBR_NEUTRAL_DESATURATION = 6302,
+    MAGIK_COMMAND_SET_VIEW_TRANSFORM_KHRONOS_PBR_NEUTRAL_START_COMPRESSION = 7301,
+    MAGIK_COMMAND_SET_VIEW_TRANSFORM_KHRONOS_PBR_NEUTRAL_DESATURATION = 7302,
 
-    MAGIK_COMMAND_SET_VIEW_TRANSFORM_GT7_MODE = 6304,
-    MAGIK_COMMAND_SET_VIEW_TRANSFORM_GT7_SDR_PAPER_WHITE_BALANCE = 6305,
-    MAGIK_COMMAND_SET_VIEW_TRANSFORM_GT7_REFERENCE_LUMINANCE = 6306,
-    MAGIK_COMMAND_SET_VIEW_TRANSFORM_GT7_JZAZBZ_EXPONENT_SCALE_FACTOR = 6307,
+    MAGIK_COMMAND_SET_VIEW_TRANSFORM_GT7_MODE = 7304,
+    MAGIK_COMMAND_SET_VIEW_TRANSFORM_GT7_SDR_PAPER_WHITE_BALANCE = 7305,
+    MAGIK_COMMAND_SET_VIEW_TRANSFORM_GT7_REFERENCE_LUMINANCE = 7306,
+    MAGIK_COMMAND_SET_VIEW_TRANSFORM_GT7_JZAZBZ_EXPONENT_SCALE_FACTOR = 7307,
 
-    MAGIK_COMMAND_SET_VIEW_TRANSFORM_AGX_LOOK = 6308,
+    MAGIK_COMMAND_SET_VIEW_TRANSFORM_AGX_LOOK = 7308,
 
 
 
-    // ########################
-    // ### 7000-7999 Render ###
-    // ########################
+    // ###########################################
+    // ### 8000 - 8999 Stage - Render settings ###
+    // ###########################################
     /**
     * @brief The number of samples evaluated before Magik automatically changes state to "IDLE". Note, "0" samples does not mean "infinite".
     * It means "zero samples". There is no value for continious rendering ! 
     */
-    MAGIK_COMMAND_SET_N_SAMPLE_LIMIT = 7000,
+    MAGIK_COMMAND_SET_N_SAMPLE_LIMIT = 8000,
 
     /**
     * @brief Sets the maximum number of geodesic steps Magik is allowed to take throughout an entire path's trajectory. This is not the same 
     * as the bounce limits ! For every interaction, such as reflections, many geodesic steps might be consumed. 
     */
-    MAGIK_COMMAND_SET_N_GEODESIC_STEP_LIMIT = 7001,
+    MAGIK_COMMAND_SET_N_GEODESIC_STEP_LIMIT = 8001,
     
     /**
     * @brief Sets the maximum number of reflections.
     */
-    MAGIK_COMMAND_SET_N_REFLECTED_LIMIT = 7002,
-
-
-
-    // ################################
-    // ### 8000-8999 bxdf materials ###
-    // ################################ 
+    MAGIK_COMMAND_SET_N_REFLECTED_LIMIT = 8002,
 } e_magik_cqs_command_types;
 
 /**
@@ -678,18 +671,36 @@ typedef struct MAGIK_ALIGN8 magik_command_header_t
     uint64_t user_handle; // An arbitrary value set by the user to, for example, identify specific commands in the event stream
 } magik_command_header_t;
 
-// ##################################
-// ### 1000-1999 Basic operations ###
-// ##################################
-typedef struct MAGIK_ALIGN8 magik_command_set_state_render_t
+// ##########################
+// ### 1000 - 1999 Memory ###
+// ##########################
+typedef struct MAGIK_ALIGN8 magik_command_release_session_handle_t
 {
     magik_command_header_t header;
-} magik_command_set_state_render_t;
+    uint64_t session_handle; 
+} magik_command_release_session_handle_t;
 
-typedef struct MAGIK_ALIGN8 magik_command_set_state_pause_t
+// ############################################
+// ### 2000 - 2999 Performance & statistics ###
+// ############################################
+typedef struct MAGIK_ALIGN8 magik_command_submit_status_and_activity_t
 {
     magik_command_header_t header;
-} magik_command_set_state_pause_t;
+    e_magik_activity_types activity;
+    e_magik_manager_status_types status;
+    e_magik_result_types status_reason;
+} magik_command_submit_status_and_activity_t;
+
+// ##############################################
+// ### 3000 - 3999 Render framebuffers & AOVs ###
+// ##############################################
+typedef struct MAGIK_ALIGN8 magik_command_submit_render_framebuffer_t
+{
+    magik_command_header_t header;
+    uint64_t session_handle; 
+    e_magik_cqs_memory_types memory_type;
+    char name[100];
+} magik_command_submit_render_framebuffer_t;
 
 typedef struct MAGIK_ALIGN8 magik_command_clear_render_buffer_t
 {
@@ -711,45 +722,22 @@ typedef struct MAGIK_ALIGN8 magik_command_remove_aov_t
     char name[200];
 } magik_command_remove_aov_t;
 
-typedef struct MAGIK_ALIGN8 magik_command_release_session_handle_t
+// ##########################
+// ### 4000 - 4999 Worker ###
+// ##########################
+typedef struct MAGIK_ALIGN8 magik_command_set_state_render_t
 {
     magik_command_header_t header;
-    uint64_t session_handle; 
-} magik_command_release_session_handle_t;
+} magik_command_set_state_render_t;
 
-typedef struct MAGIK_ALIGN8 magik_command_submit_render_framebuffer_t
+typedef struct MAGIK_ALIGN8 magik_command_set_state_pause_t
 {
     magik_command_header_t header;
-    uint64_t session_handle; 
-    e_magik_cqs_memory_types memory_type;
-    char name[100];
-} magik_command_submit_render_framebuffer_t;
+} magik_command_set_state_pause_t;
 
-typedef struct MAGIK_ALIGN8 magik_command_submit_status_and_activity_t
-{
-    magik_command_header_t header;
-    e_magik_activity_types activity;
-    e_magik_manager_status_types status;
-    e_magik_result_types status_reason;
-} magik_command_submit_status_and_activity_t;
-
-// ################################
-// ### 2000-2999 Built-in tests ###
-// ################################
-typedef struct MAGIK_ALIGN8 magik_command_printf_t
-{
-    magik_command_header_t header;
-    uint32_t length_of_text;
-    char text[200];
-} magik_command_printf_t;
-
-// #######################
-// ### 3000-3999 Stage ###
-// #######################
-
-// ############################
-// ### 4000-4999 Relativity ###
-// ############################
+// ###############################################
+// ### 5000 - 5999 Stage - Relativity settings ###
+// ###############################################
 typedef struct MAGIK_ALIGN8 magik_command_set_metric_t
 {
     magik_command_header_t header;
@@ -818,9 +806,9 @@ typedef struct MAGIK_ALIGN8 magik_command_set_kerr_dimensionless_spin_parameter_
     float dimensionless_spin_parameter; // Recommended value: 0.999f
 } magik_command_set_kerr_dimensionless_spin_parameter_t;
 
-// ########################
-// ### 5000-5999 Camera ###
-// ########################
+// ###########################################
+// ### 6000 - 6999 Stage - Camera settings ###
+// ###########################################
 typedef struct MAGIK_ALIGN8 magik_command_set_active_camera_t
 {
     magik_command_header_t header;
@@ -852,9 +840,9 @@ typedef struct MAGIK_ALIGN8 magik_command_set_camera_resolution_t
     uint32_t y_resolution;
 } magik_command_set_camera_resolution_t;
 
-// #######################
-// ### 6000-6999 Color ###
-// #######################
+// ##########################################
+// ### 7000 - 7999 Stage - Color settings ###
+// ##########################################
 typedef struct MAGIK_ALIGN8 magik_command_set_n_intrinsic_spectral_irradiance_bin_t
 {
     magik_command_header_t header;
@@ -964,9 +952,9 @@ typedef struct MAGIK_ALIGN8 magik_command_set_view_transform_agx_look_t
     e_magik_agx_look_types look;
 } magik_command_set_view_transform_agx_look_t;
 
-// ########################
-// ### 7000-7999 Render ###
-// ########################
+// ###########################################
+// ### 8000 - 8999 Stage - Render settings ###
+// ###########################################
 typedef struct MAGIK_ALIGN8 magik_command_set_n_sample_limit_t
 {
     magik_command_header_t header;
@@ -994,46 +982,55 @@ typedef struct MAGIK_ALIGN8 magik_command_set_n_reflected_limit_t
 * response to a specific command the user handle will be included. This allows the DCC to distingush the same event from different commands. 
 * For example, if the DCC requested two different AOVs to be send back, those will arrive in the same event struct. The user handle allows 
 * the DCC to identify them.
-* The event enum range is [10000 - 12999]
+* The event enum range is [20000 - 30000]
 */
 typedef enum e_magik_cqs_event_types
 {
     // #######################################
-    // ### 10000 - 10999 Warnings & Errors ###
+    // ### 20000 - 20999 Warnings & Errors ###
     // #######################################
     /**
     * @brief Warnings are triggered by Magik when a potential error was corrected internally. For example, a command issuing values outside 
     * the valid range. 
     */
-    MAGIK_EVENT_WARNING = 10000,
+    MAGIK_EVENT_WARNING = 20000,
 
     /**
     * @brief Errors are sent by Magik when a situation is not recoverably automatically. In this case the MAGIK_STATUS will be raised 
     * "suspended" and the DCC has to manually attempt to recover. 
     */
-    MAGIK_EVENT_ERROR = 10001,
+    MAGIK_EVENT_ERROR = 20001,
 
-    // ##############################################
-    // ### 11000 - 11999 Performance & statistics ###
-    // ##############################################
-    /**
-    * @brief The current manager status and activity. 
-    */
-    MAGIK_EVENT_STATUS_AND_ACTIVITY_SUBMISSION = 12002,
+
 
     // ############################
-    // ### 12000 - 12999 Memory ###
+    // ### 21000 - 21999 Memory ###
     // ############################
     /**
     * @brief A generic event which Magik triggers when user provided memory is no longer needed by the API. It returns the user provided handle 
     * such that the DCC can free the allocated memory. 
     */
-    MAGIK_EVENT_RELEASE_USER_MEMORY = 12000,
+    MAGIK_EVENT_RELEASE_USER_MEMORY = 21000,
 
+
+
+    // ##############################################
+    // ### 22000 - 22999 Performance & statistics ###
+    // ##############################################
+    /**
+    * @brief The current manager status and activity. 
+    */
+    MAGIK_EVENT_STATUS_AND_ACTIVITY_SUBMISSION = 22000,
+
+
+
+    // ################################################
+    // ### 23000 - 23999 Render framebuffers & AOVs ###
+    // ################################################
     /**
     * @brief The event returned when the DCC asked Magik to sent the render framebuffer. 
     */
-    MAGIK_EVENT_RENDER_FRAMEBUFFER_SUBMISSION = 12001
+    MAGIK_EVENT_RENDER_FRAMEBUFFER_SUBMISSION = 23000
 } e_magik_cqs_event_types;
 
 typedef struct MAGIK_ALIGN8 magik_event_header_t
@@ -1044,7 +1041,7 @@ typedef struct MAGIK_ALIGN8 magik_event_header_t
 } magik_event_header_t;
 
 // #######################################
-// ### 10000 - 10999 Warnings & Errors ###
+// ### 20000 - 20999 Warnings & Errors ###
 // #######################################
 typedef struct MAGIK_ALIGN8 magik_event_warning_t
 {
@@ -1060,6 +1057,15 @@ typedef struct MAGIK_ALIGN8 magik_event_error_t
     magik_command_header_t command_header;
 } magik_event_error_t;
 
+// ############################
+// ### 21000 - 21999 Memory ###
+// ############################
+typedef struct MAGIK_ALIGN8 magik_event_release_user_memory_t
+{
+    magik_event_header_t header;
+    void* _data;
+} magik_event_release_user_memory_t;
+
 // ##############################################
 // ### 11000 - 11999 Performance & statistics ###
 // ##############################################
@@ -1071,15 +1077,9 @@ typedef struct MAGIK_ALIGN8 magik_event_status_and_activity_submission_t
     e_magik_result_types status_reason;
 } magik_event_status_and_activity_submission_t; 
 
-// ############################
-// ### 11999 - 12999 Memory ###
-// ############################
-typedef struct MAGIK_ALIGN8 magik_event_release_user_memory_t
-{
-    magik_event_header_t header;
-    void* _data;
-} magik_event_release_user_memory_t;
-
+// ##############################################
+// ### 22000 - 22999 Performance & statistics ###
+// ##############################################
 typedef struct MAGIK_ALIGN8 magik_event_render_framebuffer_submission_t
 {
     magik_event_header_t header;
@@ -1106,15 +1106,19 @@ typedef struct magik_cqs_event_union_t
         magik_event_warning_t magik_event_warning;
         magik_event_error_t magik_event_error;
 
+        // ############################
+        // ### 21000 - 21999 Memory ###
+        // ############################
+        magik_event_release_user_memory_t magik_event_release_user_memory;
+
         // ##############################################
-        // ### 11000 - 11999 Performance & statistics ###
+        // ### 22000 - 22999 Performance & statistics ###
         // ##############################################
         magik_event_status_and_activity_submission_t magik_event_status_and_activity_submission;
 
-        // ############################
-        // ### 11999 - 12999 Memory ###
-        // ############################
-        magik_event_release_user_memory_t magik_event_release_user_memory;
+        // ################################################
+        // ### 23000 - 23999 Render framebuffers & AOVs ###
+        // ################################################
         magik_event_render_framebuffer_submission_t magik_event_render_framebuffer_submission;
     } U;
 } magik_cqs_event_union_t;
