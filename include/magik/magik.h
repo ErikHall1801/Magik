@@ -36,14 +36,6 @@ extern "C" {
 /**
 * [SECTION] Error handling & result types
 */
-typedef enum e_magik_result_severity_types
-{
-    MAGIK_RESULT_SEVERITY_NONE = 0, // Command was applied
-    MAGIK_RESULT_SEVERITY_WARNING = 1, // Command was applied but changed for safety
-    MAGIK_RESULT_SEVERITY_REJECTED = 2, // Command was not applied because the er
-    MAGIK_RESULT_SEVERITY_FATAL = 3 // Command has caused an error
-} e_magik_result_severity_types;
-
 typedef enum e_magik_manager_status_types
 {
     MAGIK_STATUS_0 = 0, // Nominal - Internally, everything is fine
@@ -53,12 +45,15 @@ typedef enum e_magik_manager_status_types
 
 typedef enum e_magik_activity_types
 {
-    MAGIK_IDLE = 0,
-    MAGIK_RENDERING = 1,
-    MAGIK_USER_PAUSE = 2
+    MAGIK_IDLE = 0, // Self induced pause after the sample limit was reached
+    MAGIK_RENDERING = 1, // Renderer is currently working
+    MAGIK_USER_PAUSE = 2 // User imposed pause the renderer cannot automatically escape from 
 } e_magik_activity_types; 
 
-typedef enum e_magik_result_types // Rename to MAGIK_RESULT_ We also need to cull these down. 
+/**
+* @brief All result types Magik API functions can return to indicate what, if anything, went wrong during the execution. 
+*/
+typedef enum e_magik_result_types 
 {
     MAGIK_RESULT_SUCCESS = 0, // The operation was successful
 
@@ -81,7 +76,6 @@ typedef enum e_magik_result_types // Rename to MAGIK_RESULT_ We also need to cul
     MAGIK_RESULT_DEVICE_LOST = 202,
 
     // Command queue system 400 - 499
-    MAGIK_RESULT_COMMAND_BUFFER_OVERFLOW = 400,
     MAGIK_RESULT_COMMAND_REJECTED = 401,
     MAGIK_RESULT_PACKED_COMMAND_NOT_ALLIGNED = 401,
     MAGIK_RESULT_COMMAND_DROPPED = 402,
@@ -158,19 +152,12 @@ MAGIK_API e_magik_result_types magik_get_version(uint32_t* major, uint32_t* mino
 
 
 /**
-* [SECTION] Memory
-*/
-
-
-
-/**
 * [SECTION] Render manager
 */
 
 /**
 * @brief Descriptor for a Magik instance
 * 
-* @param display_type The managers display configuration
 * @param user_device_id The CUDA device with the given ID will be used for Magiks render loop. 
 * @param user_stream The CUDA stream used by Magik. If this field is left as null Magik will initalize a non-blocking stream internally.
 * Which is destroyed when the manager terminates. If the field is populated Magik will treat the stream as borrowed and the DCC is 
@@ -192,14 +179,14 @@ typedef struct magik_render_manager* magik_render_manager_t;
 * 
 * @return MAGIK_SUCCESS, MAGIK_INVALID_CUDA_DEVICE, MAGIK_ERROR_COMMAND_BUFFER_ALLOCATION_FAILED
 * 
-* @warning  Calling this function automatically launches Magiks worker thread which will be ideling until the DCC has created a valid 
-* render context using the command queue system. The CQS is configured in this function call as well. All "hot loop" functions, such 
-* as magik_aov_fetch() are designed to handle situations where they are called before the worker thread is done initalizing. 
+* @warning Calling this function automatically launches Magik's worker thread which will be ideling until the DCC has created a valid 
+* render context using the command queue system. The CQS is configured in this function call as well.
 */
 MAGIK_API e_magik_result_types magik_render_manager_create(magik_render_manager_t* manager, magik_manager_descriptor_t descriptor);
 
 /**
-* @brief TEMP !!! All this does is stop the render thread and call .join(). 
+* @brief Destroys the specified render manager. This triggers the release of all allocated memory for the instance and calls .join()
+* on the worker thread. 
 */
 MAGIK_API e_magik_result_types magik_render_manager_destroy(magik_render_manager_t manager);
 
@@ -209,6 +196,12 @@ MAGIK_API e_magik_result_types magik_render_manager_destroy(magik_render_manager
 * [SECTION] Color
 */
 
+/**
+* @brief Magik is a spectral pathtracer which accumulates spectral irradiance into an internal framebuffer and converts it to color on 
+* demand, i.e when the appropriate command to submit the renderbuffer is issued. This conversion from spectral irradiance to color is 
+* done by integrating against the color matching functions, CMF's. Moreover, Magik uses the CMF's to construct an inverse CDF for 
+* inverse transform sampling during the rendering process. 
+*/
 typedef enum e_magik_color_matching_function_types
 {
     MAGIK_CMF_CIE_1931 = 0
@@ -271,56 +264,6 @@ typedef enum e_magik_output_format_types
 
 
 /**
-* [SECTION] Renderer statistics
-*/
-
-/**
-* Magik owns the memory ! DO NOT FREE IT ON THE DCC ! IT IS RELEASED ON TERMINATION ! 
-*/
-typedef struct magik_renderer_statistics_t
-{
-    // Sample 
-    size_t x_sample;
-
-    // Render loop timings
-    double total_render_time_seconds;
-    double latest_render_loop_iteration_time_seconds;
-
-    // Wavefront sample timings
-    double total_wavefront_sample_time_seconds;
-    double latest_wavefront_sample_time_seconds;
-
-    // Wavefront queue
-    size_t latest_wavefront_history_length;
-    uint32_t* h_latest_advance_A_queue_count_history;
-    uint32_t* h_latest_advance_B_queue_count_history;
-    uint32_t* h_latest_intersect_queue_count_history;
-    uint32_t* h_latest_bxdf_queue_count_history;
-    uint32_t* h_latest_redistribute_queue_count_history;
-    uint32_t* h_latest_splat_queue_count_history;
-
-    // Memory usage
-    size_t total_framebuffer_swapchain_size;
-    size_t total_wavefront_buffer_size;
-} magik_renderer_statistics_t;
-
-/**
-* @brief Returns render statistics.
-* 
-* @return MAGIK_SUCCESS, MAGIK_ERROR_INVALID_POINTER
-*/
-MAGIK_API e_magik_result_types magik_fetch_renderer_statistics(magik_render_manager_t manager, bool* is_new_fetch, magik_renderer_statistics_t* dcc_statistics);
-
-/**
-* @brief Returns render statistics.
-* 
-* @return MAGIK_SUCCESS, MAGIK_ERROR_INVALID_POINTER
-*/
-MAGIK_API e_magik_result_types magik_destroy_renderer_statistics(magik_renderer_statistics_t* statistics);
-
-
-
-/**
 * [SECTION] OpenGL CUDA interop
 */
 
@@ -336,11 +279,10 @@ typedef void* (*magik_gl_loader_proc)(const char* name);
 *
 * @return MAGIK_SUCCESS, MAGIK_ERROR_INVALID_POINTER, MAGIK_ERROR_GL_LOADER_FAILED
 *
-* @warning Magik links its own copy of the OpenGL loader, so the host application loading OpenGL for itself does not load Magiks. 
-* Call  this once, with the OpenGL context current on the calling thread, before magik_get_system_Info() or any 
-* MAGIK_AOV_CONFIG_OPENGL_INTEROP framebuffer. 
+* @warning Magik links its own copy of the OpenGL loader, so the host application loading OpenGL for itself does not load Magiks. Call 
+* this once, with the OpenGL context current on the calling thread, before magik_get_system_Info() or usage of OpenGL - CUDA related 
+* API functions. 
 */
-MAGIK_API e_magik_result_types magik_gl_init(magik_gl_loader_proc loader);
 
 /**
 * @brief 
@@ -353,7 +295,7 @@ MAGIK_API e_magik_result_types magik_gl_register_buffer(uint32_t gl_buffer_id, v
 MAGIK_API e_magik_result_types magik_gl_unregister_buffer(void** cuda_resource);
 
 /**
-* @brief Transfers a CUDA device pointer to a GL buffer provided by the dcc. 
+* @brief Transfers a CUDA device pointer to a GL buffer provided by the DCC. 
 */
 MAGIK_API e_magik_result_types magik_gl_map_cuda_resource(void* cuda_resource, const void* d_ptr, size_t size_of_buffer);
 
@@ -365,9 +307,9 @@ MAGIK_API e_magik_result_types magik_gl_map_cuda_resource(void* cuda_resource, c
 
 typedef enum e_magik_spacetime_metric_types
 {
-    MINKOWSKI = 0,
-    SCHWARZSCHILD = 1,
-    KERR = 2
+    MINKOWSKI = 0, // Flat spacetime
+    SCHWARZSCHILD = 1, // A static non charged non rotating black hole
+    KERR = 2 // A static rotating non charged black hole 
 } e_magik_spacetime_metric_types;
 
 typedef enum e_magik_test_particle_types
@@ -444,6 +386,11 @@ MAGIK_API e_magik_result_types magik_trace_geodesic(magik_trace_geodesic_contain
 * [SECTION] Command Queue System
 */
 
+/**
+* @brief The Command Queue System enables the DCC to send commands to and recieve events from Magik. Commands are the primary way in which
+* the DCC controls Magik. Virtually all actions outside the initial setup are funneled through this system. The CQS is inherently async in
+* nature and safeguards against bad inputs. 
+*/ 
 #if defined(__cplusplus) && __cplusplus >= 201103L
     #define MAGIK_ALIGN8 alignas(8)
 #elif defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
@@ -457,21 +404,24 @@ MAGIK_API e_magik_result_types magik_trace_geodesic(magik_trace_geodesic_contain
     #define MAGIK_ALIGN8
 #endif 
 
+/**
+* @brief When the DCC requests data from Magik it is often too large to fit into the event stream itself. In this case Magik will allocate 
+* memory to store the data. Depending on the command the DCC can chose which type of memory should be used. 
+*/
 typedef enum e_magik_cqs_memory_types
 {
-    MAGIK_CQS_MEMORY_HOST = 0,
-    MAGIK_CQS_MEMORY_CUDA_HOST_PINNED = 2,
-    MAGIK_CQS_MEMORY_CUDA_UNIFIED = 3,
-    MAGIK_CQS_MEMORY_CUDA_DEVICE = 4
+    MAGIK_CQS_MEMORY_HOST = 0, // Allocated with std::malloc()
+    MAGIK_CQS_MEMORY_CUDA_HOST_PINNED = 2, // Page locked memory
+    MAGIK_CQS_MEMORY_CUDA_UNIFIED = 3, // Memory which is shared between CPU and GPU
+    MAGIK_CQS_MEMORY_CUDA_DEVICE = 4 // Memory which resides on the CUDA device 
 } e_magik_cqs_memory_types;
 
 /**
-* @brief The list of all commands the DCC can send to Magik. These commands are of the "fire and forget" type, once send Magik will
-* execute the command but not send a response, unless there has been a problem in which case a response will be send as a notification
-* type. 
-* The enum values for command types span 1000 - 9999
+* @brief The list of all commands the DCC can issue to Magik. Commands are either "Fire and Forget" or will intentionally put a response
+* on the event stream. For example, when the DCC requests Magik to submit the renderbuffer, at some point in the near future an event will
+* appear in the stream which carries the buffer. 
+* The enum values for command types span the range [1000 - 9999]
 */
-
 typedef enum e_magik_cqs_command_types
 {
     // ##################################
@@ -503,12 +453,9 @@ typedef enum e_magik_cqs_command_types
     MAGIK_COMMAND_REMOVE_AOV = 1004,
 
     /**
-    * @brief This command instructs Magik to release the memory 
-    * associated with a previously returned handle from the event
-    * stream. 
-    * The DCC does not have to manually free all memory blocks it
-    * allocated through commands. Magik tracks all allocations 
-    * internally and will release them automatically upon shutdown. 
+    * @brief This command instructs Magik to release memory associated with a previously returned handle from the event stream. The DCC is 
+    * not strictly requiered to release all handles, since Magik keeps track of all allocations internally and will release everything on 
+    * shutdown. It is however recommended to do so. Magik is guarenteed to not release memory itself before the call to shutdown.  
     */
     MAGIK_COMMAND_RELEASE_SESSION_HANDLE = 1005,
 
@@ -527,7 +474,20 @@ typedef enum e_magik_cqs_command_types
     * The DCC can create a swapchain using the CQS by resubmitting 
     * this command with the desired handle. 
     */
-    MAGIK_COMMAND_SUBMIT_RENDERBUFFER = 1006,
+
+    /**
+    * @brief Requests the current renderbuffer to be send to the DCC over the CQS event stream. The struct associated with this command contains 
+    * a "session handle" field. This member is the key into Magik's interal borrow registry and allows it to reuse memory. If the field is set
+    * to 0 Magik will treat this as a new request and allocate memory for the buffer. If it is none zero Magik will attempt to find to reuse
+    * the memory. If the session handle is not found Magik will return a warning. 
+    * The event associated with this command is MAGIK_EVENT_RENDER_FRAMEBUFFER_SUBMISSION. If the initial session handle was 0, it will be 
+    * none zero in this event. The DCC can reuse the returned session handle when resubmitting this command to reuse the memory region. 
+    * Note, once a session handle is sent back to Magik the memory associated with it is no longer borrowed to the DCC ! Magik may reallocate 
+    * the region or otherwise change it which invalidates the pointer ! The DCC should not attempt to access memory it has, through the handle
+    * returned to Magik ! 
+    * The DCC can create a swapchain using the CQS by resubmitting this command, with the same handle, over and over again. 
+    */
+    MAGIK_COMMAND_SUBMIT_RENDER_FRAMEBUFFER = 1006,
 
 
 
@@ -556,68 +516,50 @@ typedef enum e_magik_cqs_command_types
     MAGIK_COMMAND_SET_METRIC = 4000,
 
     /**
-    * @brief Sets the integrators tolerances and 
-    * maximum number of per iteration substeps. 
+    * @brief Sets the integrators tolerances and maximum number of per iteration substeps. 
     */
     MAGIK_COMMAND_SET_ABSOLUTE_ERROR_TOLERANCE = 4100,
     MAGIK_COMMAND_SET_RELATIVE_ERROR_TOLERANCE = 4101,
     MAGIK_COMMAND_SET_MAX_SUBSTEPS = 4102,
 
     /**
-    * @brief Sets the observers, cameras, local 
-    * proper velocity. This velocity can exceed 
-    * the speed of light locally, but is naturally
-    * bounded to it globally. 
+    * @brief Sets the observers, cameras, local proper velocity. This velocity can nominally exceed the speed of light which leads to correct
+    * looking but unphysical results. Magik does not enforce a local proper velocity smaller than c however.  
     */
     MAGIK_COMMAND_SET_OBSERVER_LOCAL_PROPER_VELOCITY = 4200,
 
     /**
-    * @brief Set the radius of the celestial sphere
-    * centered about the observer. 
+    * @brief Set the radius of the celestial sphere centered about the observer. 
     */
     MAGIK_COMMAND_SET_CELESTIAL_SPHERE_RADIUS = 4300,
 
     /**
-    * @brief Sets the schwarzschild black hole event
-    * horizon scale multiplier. This value cannot be 
-    * less than 1. The scalar increases the size of 
-    * the horizon slightly to prevent geodesics from
-    * taking too long to hit the boundary. 
+    * @brief Sets the schwarzschild black hole event horizon scale multiplier. This value cannot be less than 1. The scalar increases the size of 
+    * the horizon slightly to prevent geodesics from taking too long to hit the boundary. 
     */
     MAGIK_COMMAND_SET_SCHWARZSCHILD_EVENT_HORIZON_SCALAR = 4400,
 
     /** 
-    * @brief Sets the schwarzschild black holes mass
-    * parameter. Magik supports a negative mass. This
-    * is a mathematically valid, if physically meaningless
-    * solution.  
+    * @brief Sets the schwarzschild black holes mass parameter in kg. Magik supports a negative mass. This is a mathematically valid, if physically 
+    * meaningless solution.  
     */
     MAGIK_COMMAND_SET_SCHWARZSCHILD_MASS_PARAMETER = 4401,
     
     /**
-    * @brief Sets the Kerr black hole event horizon
-    * scalar. This value cannot be smaller than 1. 
-    * It artifically scales the event horizon to 
-    * ensure geodesics terminate without spending 
-    * hundreds of steps orbiting. 
+    * @brief Sets the Kerr black hole event horizon scalar. This value cannot be smaller than 1. It artifically scales the event horizon to  ensure 
+    * geodesics terminate without spending hundreds of steps orbiting. 
     */
     MAGIK_COMMAND_SET_KERR_EVENT_HORIZON_SCALAR = 4402,
     
     /**
-    * @brief Sets the kerr black hole's mass 
-    * parameter. This value cannot be negative. 
+    * @brief Sets the kerr black hole's mass parameter in kg. This value cannot be negative. 
     */
     MAGIK_COMMAND_SET_KERR_MASS_PARAMETER = 4403,
     
     /**
-    * @brief Sets the kerr black hole's dimensionless
-    * spin parameter. Conventionally the spin parameter
-    * would be denoted as the angular momentum over 
-    * mass. The angular momentum is factored out to
-    * arrive at a dimensionless quantity. For physical
-    * results use values between -1 and 1. Values 
-    * outside this range are rendered and represent a 
-    * naked singularity. 
+    * @brief Sets the kerr black hole's dimensionless spin parameter. Conventionally the spin parameter would be denoted as the angular momentum over 
+    * mass. The angular momentum is factored out to arrive at a dimensionless quantity. For physical results use values between -1 and 1. Values outside 
+    * this range are rendered and represent a naked singularity. 
     */
     MAGIK_COMMAND_SET_KERR_DIMENSIONLESS_SPIN_PARAMETER = 4404,
 
@@ -642,8 +584,7 @@ typedef enum e_magik_cqs_command_types
     MAGIK_COMMAND_SET_CAMERA_ORIENTATION = 5002,
 
     /**
-    * @brief Set the resolution of the camera, values less than 2 
-    * are guarded against.
+    * @brief Set the resolution of the camera, values less than 2 are guarded against.
     */
     MAGIK_COMMAND_SET_CAMERA_RESOLUTION = 5003,
 
@@ -653,50 +594,35 @@ typedef enum e_magik_cqs_command_types
     // ### 6000-6999 Color ###
     // #######################
     /**
-    * @brief Magik accumulates irradiance, energy, onto a per 
-    * pixel buffer whoms dimensions are set by this command. 
-    * The bins are equally spaced apart in the spectral domain. 
-    * A higher number of bins results in higher color accuracy,
-    * yet a count past 36 runs into deminishing returns. 
-    * "Intrinsic" in this case simply refers to the fact Magik 
-    * does not accumulate raw irradiance, but instead the energy
-    * after having passed through the sensor. This means the 
-    * sensor specific response, such as Halation, is baked into
-    * the buffer.   
+    * @brief Magik accumulates irradiance, energy, onto a per pixel buffer whoms dimensions are set by this command. The bins are equally spaced 
+    * apart in the spectral domain. A higher number of bins results in higher color accuracy, yet a count past 36 runs into deminishing returns. 
+    * "Intrinsic" in this case simply refers to the fact Magik does not accumulate raw irradiance, but instead the energy after having passed 
+    * through the sensor. This means the sensor specific response, such as Halation, is baked into the buffer.
     */
     MAGIK_COMMAND_SET_N_INTRINSIC_SPECTRAL_IRRADIANCE_BIN = 6000,
 
     /**
-    * @brief Sets the bounds of the spectral domain in which Magik
-    * samples random wavelengths. This range should generally be 
-    * the same as the chosen color matching function. The values
-    * need to be provided in nanometres. 
+    * @brief Sets the bounds of the spectral domain in which Magik samples random wavelengths. This range should generally be the same as the 
+    * chosen color matching function. The values need to be provided in nanometres. 
     */
     MAGIK_COMMAND_SET_SAMPLE_DOMAIN_MAXIMUM_WAVELENGTH_NM = 6001,
     MAGIK_COMMAND_SET_SAMPLE_DOMAIN_MINIMUM_WAVELENGTH_NM = 6002,
     
     /**
-    * @brief Magik samples individual wavelengths continiously
-    * in the user-defined domain. Yet the spectral radiance, per
-    * sample energy, is ultimatley converted to and discriticed 
-    * into the intrinisc spectral irradiance buffer. 
-    * To avoid spectral aliasing the energy is not simply added
-    * to the closest bin, but redistributed across adjacent ones. 
-    * The kernel used is a gaussian normal distribution. The SD 
-    * of which is set by this command and measured in nanometre. 
+    * @brief Magik samples individual wavelengths continiously in the user-defined domain. Yet the spectral radiance, per sample energy, is 
+    * ultimatley converted to and discriticed into the intrinisc spectral irradiance buffer. To avoid spectral aliasing the energy is not simply 
+    * added to the closest bin, but redistributed across adjacent ones. The kernel used is a gaussian normal distribution. The SD of which is set 
+    * by this command and measured in nanometre. 
     */
     MAGIK_COMMAND_SET_REDISTRIBUTION_STANDARD_DEVIATION_NM = 6003,
 
     /**
-    * @brief Set the color matching function Magik uses to convert
-    * the intrinsic spectral irradiance buffer into the CIE color 
-    * system. 
+    * @brief Set the color matching function Magik uses to convert the intrinsic spectral irradiance buffer into the CIE color system. 
     */
     MAGIK_COMMAND_SET_COLOR_MATCHING_FUNCTION = 6100,
 
     /**
-    * @brief I dont know what to write here. These all explain 
-    * themselves. 
+    * @brief I dont know what to write here. These all explain themselves. 
     */
     MAGIK_COMMAND_SET_SCENE_COLORSPACE = 6101,
     MAGIK_COMMAND_SET_VIEW_TRANSFORM = 6102,
@@ -724,16 +650,13 @@ typedef enum e_magik_cqs_command_types
     // ### 7000-7999 Render ###
     // ########################
     /**
-    * @brief The number of samples evaluated before Magik automatically
-    * changes state to "IDLE". Note, "0" samples does not mean "infinite".
+    * @brief The number of samples evaluated before Magik automatically changes state to "IDLE". Note, "0" samples does not mean "infinite".
     */
     MAGIK_COMMAND_SET_N_SAMPLE_LIMIT = 7000,
 
     /**
-    * @brief Sets the maximum number of geodesic steps Magik is
-    * allowed to take throughout an entire path's trajectory. This 
-    * is not the same as the bounce limits ! For every interaction,
-    * such as reflections, many geodesic steps might be consumed. 
+    * @brief Sets the maximum number of geodesic steps Magik is allowed to take throughout an entire path's trajectory. This is not the same 
+    * as the bounce limits ! For every interaction, such as reflections, many geodesic steps might be consumed. 
     */
     MAGIK_COMMAND_SET_N_GEODESIC_STEP_LIMIT = 7001,
     
@@ -752,17 +675,15 @@ typedef enum e_magik_cqs_command_types
 /**
 * @brief Command data types. 
 * 
-* @warning The user should not populate this struct themselves 
-* but instead utilize the provided make_command_header() function.
-* The header contains information Magik needs to generate when 
-* the push function is called. Setting the global_sequence_slot
-* or handle manually will result in problems. 
+* @warning The user should not populate this struct themselves but instead utilize the provided make_command_header() function. The header 
+* contains information Magik needs to generate when the push function is called. Setting the global_sequence_slot or handle manually will 
+* result in problems. 
 */
 typedef struct MAGIK_ALIGN8 magik_command_header_t
 {
-    uint32_t type;
+    uint32_t type; // The command type from the enum above
     uint32_t size; // Size of the whole struct, including the header
-    uint64_t user_handle;
+    uint64_t user_handle; // An arbitrary value set by the user to, for example, identify specific commands in the event stream
 } magik_command_header_t;
 
 /**
@@ -775,22 +696,22 @@ MAGIK_API magik_command_header_t magik_make_command_header(uint32_t type, uint32
 // ##################################
 typedef struct MAGIK_ALIGN8 magik_command_set_state_render_t
 {
-    magik_command_header_t header; // MAGIK_COMMAND_SET_STATE_RENDER;
+    magik_command_header_t header;
 } magik_command_set_state_render_t;
 
 typedef struct MAGIK_ALIGN8 magik_command_set_state_pause_t
 {
-    magik_command_header_t header; // MAGIK_COMMAND_SET_STATE_PAUSE;
+    magik_command_header_t header;
 } magik_command_set_state_pause_t;
 
 typedef struct MAGIK_ALIGN8 magik_command_clear_render_buffer_t
 {
-    magik_command_header_t header; // MAGIK_COMMAND_CLEAR_RENDER_BUFFER;
+    magik_command_header_t header;
 } magik_command_clear_render_buffer_t;
 
 typedef struct MAGIK_ALIGN8 magik_command_add_aov_t
 {
-    magik_command_header_t header; // MAGIK_COMMAND_ADD_AOV;
+    magik_command_header_t header;
     uint32_t length_of_name;
     char name[200];
     uint32_t channels;
@@ -798,7 +719,7 @@ typedef struct MAGIK_ALIGN8 magik_command_add_aov_t
 
 typedef struct MAGIK_ALIGN8 magik_command_remove_aov_t
 {
-    magik_command_header_t header; // MAGIK_COMMAND_REMOVE_AOV;
+    magik_command_header_t header;
     uint32_t length_of_name;
     char name[200];
 } magik_command_remove_aov_t;
@@ -809,20 +730,20 @@ typedef struct MAGIK_ALIGN8 magik_command_release_session_handle_t
     uint64_t session_handle; 
 } magik_command_release_session_handle_t;
 
-typedef struct MAGIK_ALIGN8 magik_command_submit_renderbuffer_t
+typedef struct MAGIK_ALIGN8 magik_command_submit_render_framebuffer_t
 {
     magik_command_header_t header;
     uint64_t session_handle; 
     e_magik_cqs_memory_types memory_type;
     char name[100];
-} magik_command_submit_renderbuffer_t;
+} magik_command_submit_render_framebuffer_t;
 
 // ################################
 // ### 2000-2999 Built-in tests ###
 // ################################
 typedef struct MAGIK_ALIGN8 magik_command_printf_t
 {
-    magik_command_header_t header; // MAGIK_COMMAND_PRINTF;
+    magik_command_header_t header;
     uint32_t length_of_text;
     char text[200];
 } magik_command_printf_t;
@@ -836,31 +757,31 @@ typedef struct MAGIK_ALIGN8 magik_command_printf_t
 // ############################
 typedef struct MAGIK_ALIGN8 magik_command_set_metric_t
 {
-    magik_command_header_t header; // MAGIK_COMMAND_SET_METRIC;
+    magik_command_header_t header;
     e_magik_spacetime_metric_types metric_type;
 } magik_command_set_metric_t;
 
 typedef struct MAGIK_ALIGN8 magik_command_set_absolute_error_tolerance_t
 {
-    magik_command_header_t header; // MAGIK_COMMAND_SET_ABSOLUTE_ERROR_TOLERANCE;
-    float absolute_error_tolerance; // 1e-3f
+    magik_command_header_t header;
+    float absolute_error_tolerance; // Recommended value: 1e-3f
 } magik_command_set_absolute_error_tolerance_t;
 
 typedef struct MAGIK_ALIGN8 magik_command_set_relative_error_tolerance_t
 {
-    magik_command_header_t header; // MAGIK_COMMAND_SET_RELATIVE_ERROR_TOLERANCE;
-    float relative_error_tolerance; // 1e-10f
+    magik_command_header_t header;
+    float relative_error_tolerance; // Recommended value: 1e-10f
 } magik_command_set_relative_error_tolerance_t;
 
 typedef struct MAGIK_ALIGN8 magik_command_set_max_substeps_t
 {
-    magik_command_header_t header; // MAGIK_COMMAND_SET_MAX_SUBSTEPS;
-    uint32_t max_substeps; // 56
+    magik_command_header_t header;
+    uint32_t max_substeps; // Recommended value: 56
 } magik_command_set_max_substeps_t;
 
 typedef struct MAGIK_ALIGN8 magik_command_set_observer_local_proper_velocity_t
 {
-    magik_command_header_t header; // MAGIK_COMMAND_SET_OBSERVER_LOCAL_PROPER_VELOCITY;
+    magik_command_header_t header;
     float velocity_x;
     float velocity_y;
     float velocity_z;
@@ -868,38 +789,38 @@ typedef struct MAGIK_ALIGN8 magik_command_set_observer_local_proper_velocity_t
 
 typedef struct MAGIK_ALIGN8 magik_command_set_celestial_sphere_radius_t
 {
-    magik_command_header_t header; // MAGIK_COMMAND_SET_CELESTIAL_SPHERE_RADIUS;
-    float celestial_sphere_radius;
+    magik_command_header_t header;
+    float celestial_sphere_radius; // Recommended value: 1000.0
 } magik_command_set_celestial_sphere_radius_t;
 
 typedef struct MAGIK_ALIGN8 magik_command_set_schwarzschild_event_horizon_scalar_t
 {
-    magik_command_header_t header; // MAGIK_COMMAND_SET_SCHWARZSCHILD_EVENT_HORIZON_SCALAR;
-    float scalar;
+    magik_command_header_t header;
+    float scalar; // Recommended value: 1.001
 } magik_command_set_schwarzschild_event_horizon_scalar_t;
 
 typedef struct MAGIK_ALIGN8 magik_command_set_schwarzschild_mass_parameter_t
 {
-    magik_command_header_t header; // MAGIK_COMMAND_SET_SCHWARZSCHILD_MASS_PARAMETER;
-    float mass_parameter; // 6.7329546075E26f
+    magik_command_header_t header;
+    float mass_parameter; // Recommended value: 6.7329546075E26f
 } magik_command_set_schwarzschild_mass_parameter_t;
 
 typedef struct MAGIK_ALIGN8 magik_command_set_kerr_event_horizon_scalar_t
 {
-    magik_command_header_t header; // MAGIK_COMMAND_SET_KERR_EVENT_HORIZON_SCALAR;
-    float scalar;
+    magik_command_header_t header;
+    float scalar; // Recommended value: 1.001
 } magik_command_set_kerr_event_horizon_scalar_t;
 
 typedef struct MAGIK_ALIGN8 magik_command_set_kerr_mass_parameter_t
 {
-    magik_command_header_t header; // MAGIK_COMMAND_SET_KERR_MASS_PARAMETER;
-    float mass_parameter; // 6.7329546075E26f
+    magik_command_header_t header;
+    float mass_parameter; // Recommended value: 6.7329546075E26f
 } magik_command_set_kerr_mass_parameter_t;
 
 typedef struct MAGIK_ALIGN8 magik_command_set_kerr_dimensionless_spin_parameter_t
 {
-    magik_command_header_t header; // MAGIK_COMMAND_SET_KERR_DIMENSIONLESS_SPIN_PARAMETER;
-    float dimensionless_spin_parameter; // 0.999f
+    magik_command_header_t header;
+    float dimensionless_spin_parameter; // Recommended value: 0.999f
 } magik_command_set_kerr_dimensionless_spin_parameter_t;
 
 // ########################
@@ -907,33 +828,33 @@ typedef struct MAGIK_ALIGN8 magik_command_set_kerr_dimensionless_spin_parameter_
 // ########################
 typedef struct MAGIK_ALIGN8 magik_command_set_active_camera_t
 {
-    magik_command_header_t header; // MAGIK_COMMAND_SET_ACTIVE_CAMERA;
-    uint32_t id = 0;
+    magik_command_header_t header;
+    uint32_t id;
 } magik_command_set_active_camera_t;
 
 typedef struct MAGIK_ALIGN8 magik_command_set_camera_position_t
 {
-    magik_command_header_t header; // MAGIK_COMMAND_SET_CAMERA_POSITION;
-    uint32_t id = 0;
-    float position_x = 0.0f;
-    float position_y = 0.0f;
-    float position_z = 0.0f;
+    magik_command_header_t header;
+    uint32_t id;
+    float position_x;
+    float position_y;
+    float position_z;
 } magik_command_set_camera_position_t;
 
 typedef struct MAGIK_ALIGN8 magik_command_set_camera_orientation_t
 {
-    magik_command_header_t header; // MAGIK_COMMAND_SET_CAMERA_ORIENTATION;
-    uint32_t id = 0;
-    float rotation_x = 0.0f;
-    float rotation_y = 0.0f;
-    float rotation_z = 0.0f;
+    magik_command_header_t header;
+    uint32_t id;
+    float rotation_x;
+    float rotation_y;
+    float rotation_z;
 } magik_command_set_camera_orientation_t;
 
 typedef struct MAGIK_ALIGN8 magik_command_set_camera_resolution_t
 {
-    magik_command_header_t header; // MAGIK_COMMAND_SET_CAMERA_RESOLUTION;
-    uint32_t x_resolution = 2;
-    uint32_t y_resolution = 2;
+    magik_command_header_t header;
+    uint32_t x_resolution;
+    uint32_t y_resolution;
 } magik_command_set_camera_resolution_t;
 
 // #######################
@@ -941,115 +862,115 @@ typedef struct MAGIK_ALIGN8 magik_command_set_camera_resolution_t
 // #######################
 typedef struct MAGIK_ALIGN8 magik_command_set_n_intrinsic_spectral_irradiance_bin_t
 {
-    magik_command_header_t header; // MAGIK_COMMAND_SET_N_INTRINSIC_SPECTRAL_IRRADIANCE_BIN;
-    uint32_t n_isi_bin; // 24
+    magik_command_header_t header;
+    uint32_t n_isi_bin; // Recommended value: 24
 } magik_command_set_n_intrinsic_spectral_irradiance_bin_t;
 
 typedef struct MAGIK_ALIGN8 magik_command_set_sample_domain_maximum_wavelength_nm_t
 {
-    magik_command_header_t header; // MAGIK_COMMAND_SET_SAMPLE_DOMAIN_MAXIMUM_WAVELENGTH_NM;
-    float maximum_wavelength_nm; // 830.0f
+    magik_command_header_t header;
+    float maximum_wavelength_nm; // Recommended value: 830.0f
 } magik_command_set_sample_domain_maximum_wavelength_nm_t;
 
 typedef struct MAGIK_ALIGN8 magik_command_set_sample_domain_minimum_wavelength_nm_t
 {
-    magik_command_header_t header; // MAGIK_COMMAND_SET_SAMPLE_DOMAIN_MINIMUM_WAVELENGTH_NM;
-    float minimum_wavelength_nm; // 380.0f
+    magik_command_header_t header;
+    float minimum_wavelength_nm; // Recommended value: 380.0f
 } magik_command_set_sample_domain_minimum_wavelength_nm_t;
 
 typedef struct MAGIK_ALIGN8 magik_command_set_redistribution_standard_deviation_nm_t
 {
-    magik_command_header_t header; // MAGIK_COMMAND_SET_REDISTRIBUTION_STANDARD_DEVIATION_NM;
-    float standard_deviation_nm; // 10.0f
+    magik_command_header_t header;
+    float standard_deviation_nm; // Recommended value: 10.0f
 } magik_command_set_redistribution_standard_deviation_nm_t;
 
 typedef struct MAGIK_ALIGN8 magik_command_set_color_matching_function_t
 {
-    magik_command_header_t header; // MAGIK_COMMAND_SET_COLOR_MATCHING_FUNCTION;
-    e_magik_color_matching_function_types cmf_type; // CIE 1931
+    magik_command_header_t header;
+    e_magik_color_matching_function_types cmf_type;
 } magik_command_set_color_matching_function_t;
 
 typedef struct MAGIK_ALIGN8 magik_command_set_scene_colorspace_t
 {
-    magik_command_header_t header; // MAGIK_COMMAND_SET_SCENE_COLORSPACE;
+    magik_command_header_t header;
     e_magik_scene_colorspace_types scene_colorspace;
 } magik_command_set_scene_colorspace_t;
 
 typedef struct MAGIK_ALIGN8 magik_command_set_view_transform_t
 {
-    magik_command_header_t header; // MAGIK_COMMAND_SET_VIEW_TRANSFORM;
+    magik_command_header_t header;
     e_magik_view_transform_types view_transform;
 } magik_command_set_view_transform_t;
 
 typedef struct MAGIK_ALIGN8 magik_command_set_display_colorspace_t
 {
-    magik_command_header_t header; // MAGIK_COMMAND_SET_DISPLAY_COLORSPACE;
+    magik_command_header_t header;
     e_magik_display_colorspace_types display_colorspace;
 } magik_command_set_display_colorspace_t;
 
 typedef struct MAGIK_ALIGN8 magik_command_set_output_format_t
 {
-    magik_command_header_t header; // MAGIK_COMMAND_SET_OUTPUT_FORMAT;
+    magik_command_header_t header;
     e_magik_output_format_types output_format;
 } magik_command_set_output_format_t;
 
 typedef struct MAGIK_ALIGN8 magik_command_set_white_balance_white_point_t
 {
-    magik_command_header_t header; // MAGIK_COMMAND_SET_WHITE_BALANCE_WHITE_POINT;
+    magik_command_header_t header;
     float white_point_kelvin;
 } magik_command_set_white_balance_white_point_t;
 
 typedef struct MAGIK_ALIGN8 magik_command_set_white_balance_tint_t
 {
-    magik_command_header_t header; // MAGIK_COMMAND_SET_WHITE_BALANCE_TINT;
+    magik_command_header_t header;
     float tint;
 } magik_command_set_white_balance_tint_t;
 
 typedef struct MAGIK_ALIGN8 magik_command_set_view_transform_reinhard_extended_white_luminance_t
 {
-    magik_command_header_t header; // MAGIK_COMMAND_SET_VIEW_TRANSFORM_REINHARD_EXTENDED_WHITE_LUMINANCE;
+    magik_command_header_t header;
     float white_luminance;
 } magik_command_set_view_transform_reinhard_extended_white_luminance_t;
 
 typedef struct MAGIK_ALIGN8 magik_command_set_view_transform_khronos_pbr_neutral_start_compression_t
 {
-    magik_command_header_t header; // MAGIK_COMMAND_SET_VIEW_TRANSFORM_KHRONOS_PBR_NEUTRAL_START_COMPRESSION;
+    magik_command_header_t header;
     float start_compression;
 } magik_command_set_view_transform_khronos_pbr_neutral_start_compression_t;
 
 typedef struct MAGIK_ALIGN8 magik_command_set_view_transform_khronos_pbr_neutral_desaturation_t
 {
-    magik_command_header_t header; // MAGIK_COMMAND_SET_VIEW_TRANSFORM_KHRONOS_PBR_NEUTRAL_DESATURATION;
+    magik_command_header_t header;
     float desaturation;
 } magik_command_set_view_transform_khronos_pbr_neutral_desaturation_t;
 
 typedef struct MAGIK_ALIGN8 magik_command_set_view_transform_gt7_mode_t
 {
-    magik_command_header_t header; // MAGIK_COMMAND_SET_VIEW_TRANSFORM_GT7_MODE;
+    magik_command_header_t header;
     e_magik_gran_turismo_7_mode_types mode;
 } magik_command_set_view_transform_gt7_mode_t;
 
 typedef struct MAGIK_ALIGN8 magik_command_set_view_transform_gt7_sdr_paper_white_balance_t
 {
-    magik_command_header_t header; // MAGIK_COMMAND_SET_VIEW_TRANSFORM_GT7_SDR_PAPER_WHITE_BALANCE;
+    magik_command_header_t header;
     float sdr_paper_white_balance;
 } magik_command_set_view_transform_gt7_sdr_paper_white_balance_t;
 
 typedef struct MAGIK_ALIGN8 magik_command_set_view_transform_gt7_reference_luminance_t
 {
-    magik_command_header_t header; // MAGIK_COMMAND_SET_VIEW_TRANSFORM_GT7_REFERENCE_LUMINANCE;
+    magik_command_header_t header;
     float reference_luminance;
 } magik_command_set_view_transform_gt7_reference_luminance_t;
 
 typedef struct MAGIK_ALIGN8 magik_command_set_view_transform_gt7_jzazbz_exponent_scale_factor_t
 {
-    magik_command_header_t header; // MAGIK_COMMAND_SET_VIEW_TRANSFORM_GT7_JZAZBZ_EXPONENT_SCALE_FACTOR;
+    magik_command_header_t header;
     float jzazbz_exponent_scale_factor;
 } magik_command_set_view_transform_gt7_jzazbz_exponent_scale_factor_t;
 
 typedef struct MAGIK_ALIGN8 magik_command_set_view_transform_agx_look_t
 {
-    magik_command_header_t header; // MAGIK_COMMAND_SET_VIEW_TRANSFORM_AGX_LOOK;
+    magik_command_header_t header;
     e_magik_agx_look_types look;
 } magik_command_set_view_transform_agx_look_t;
 
@@ -1058,41 +979,47 @@ typedef struct MAGIK_ALIGN8 magik_command_set_view_transform_agx_look_t
 // ########################
 typedef struct MAGIK_ALIGN8 magik_command_set_n_sample_limit_t
 {
-    magik_command_header_t header; // MAGIK_COMMAND_SET_N_SAMPLE_LIMIT;
+    magik_command_header_t header;
     uint32_t n_sample_limit;
 } magik_command_set_n_sample_limit_t;
 
 typedef struct MAGIK_ALIGN8 magik_command_set_n_geodesic_step_limit_t
 {
-    magik_command_header_t header; // MAGIK_COMMAND_SET_N_GEODESIC_STEP_LIMIT;
-    uint32_t n_geodesic_step_limit;
+    magik_command_header_t header;
+    uint32_t n_geodesic_step_limit; // Recommended value: 512
 } magik_command_set_n_geodesic_step_limit_t;
 
 typedef struct MAGIK_ALIGN8 magik_command_set_n_reflected_limit_t
 {
-    magik_command_header_t header; // MAGIK_COMMAND_SET_N_REFLECTED_LIMIT;
-    uint32_t n_reflected_limit;
-} magik_command_set_n_reflected_limit_t;
+    magik_command_header_t header;
+    uint32_t n_reflected_limit; // Recommended value: 9
+} magik_command_set_n_reflected_limit_t; 
 
 /**
-* @brief The list of all contracts, range 10000 - 19999
+* @brief The list of all event types Magik can push to the event stream. Whenever the DCC submits a command one of three things can happen. 
+* The command could be invalid, for example if a value is outside the safe range, in which case Magik will not apply the command and push 
+* a warning or error onto the event stream. The command could be valid and not cause any events. For example the camera position being 
+* changed. Lastly, a command could be valid and trigger a response. For example, asking Magik to submit the render framebuffer. 
+* Every command the DCC can push onto the command stream has the same header which includes a user handle. Whenever an event is returned in
+* response to a specific command the user handle will be included. This allows the DCC to distingush the same event from different commands. 
+* For example, if the DCC requested two different AOVs to be send back, those will arrive in the same event struct. The user handle allows 
+* the DCC to identify them.
+* The event enum range is [10000 - 19999]
 */
-
 typedef enum e_magik_cqs_event_types
 {
     // #######################################
     // ### 10000 - 10999 Warnings & Errors ###
     // #######################################
     /**
-    * @brief Warnings are triggered by Magik when a potential error was corrected 
-    * internally. For example, a command issuing values outside the valid range. 
+    * @brief Warnings are triggered by Magik when a potential error was corrected internally. For example, a command issuing values outside 
+    * the valid range. 
     */
     MAGIK_EVENT_WARNING = 10000,
 
     /**
-    * @brief Errors are sent by Magik when a situation is not recoverably automatically. 
-    * In this case the MAGIK_STATUS will be raised "suspended" and the DCC has to manually
-    * attempt to recover. 
+    * @brief Errors are sent by Magik when a situation is not recoverably automatically. In this case the MAGIK_STATUS will be raised 
+    * "suspended" and the DCC has to manually attempt to recover. 
     */
     MAGIK_EVENT_ERROR = 10001,
 
@@ -1100,8 +1027,7 @@ typedef enum e_magik_cqs_event_types
     // ### 11000 - 11999 Performance & statistics ###
     // ##############################################
     /**
-    * @brief Simple contracts are those for which the payload, the data spinning
-    * in the CCS, fits into the command itself. 
+    * @brief Simple contracts are those for which the payload, the data spinning in the CCS, fits into the command itself. 
     */
     MAGIK_EVENT_CYCLE_TIME = 11000,
 
@@ -1109,20 +1035,22 @@ typedef enum e_magik_cqs_event_types
     // ### 12000 - 12999 Memory ###
     // ############################
     /**
-    * @brief A generic event which Magik triggers when user provided memory is no 
-    * longer needed by the API. It returns the user provided handle such that the 
-    * DCC can free the allocated memory. 
+    * @brief A generic event which Magik triggers when user provided memory is no longer needed by the API. It returns the user provided handle 
+    * such that the DCC can free the allocated memory. 
     */
     MAGIK_EVENT_RELEASE_USER_MEMORY = 12000,
 
-    MAGIK_EVENT_RENDERBUFFER_SUBMISSION = 12001
+    /**
+    * @brief The event returned when the DCC asked Magik to sent the render framebuffer. 
+    */
+    MAGIK_EVENT_RENDER_FRAMEBUFFER_SUBMISSION = 12001
 } e_magik_cqs_event_types;
 
 typedef struct MAGIK_ALIGN8 magik_event_header_t
 {
-    uint32_t type;
+    uint32_t type; // Event type
     uint32_t size; // Size of the whole struct, including the header
-    uint64_t user_handle;
+    uint64_t user_handle; // The same user handle as the command which caused the event had. 
 } magik_event_header_t;
 
 // #######################################
@@ -1160,7 +1088,7 @@ typedef struct MAGIK_ALIGN8 magik_event_release_user_memory_t
     void* _data;
 } magik_event_release_user_memory_t;
 
-typedef struct MAGIK_ALIGN8 magik_event_renderbuffer_submission_t
+typedef struct MAGIK_ALIGN8 magik_event_render_framebuffer_submission_t
 {
     magik_event_header_t header;
     uint64_t session_handle;
@@ -1168,9 +1096,9 @@ typedef struct MAGIK_ALIGN8 magik_event_renderbuffer_submission_t
     uint64_t y_resolution;
     uint64_t channels;
     uint64_t data_size;
-    const void* _data;
+    const void* _data; // For now this data is always a float pointer
     uint32_t memory_type; // True type is e_magik_cqs_memory_types
-} magik_event_renderbuffer_submission_t;
+} magik_event_render_framebuffer_submission_t;
 
 typedef struct magik_cqs_event_union_t
 {
@@ -1195,20 +1123,20 @@ typedef struct magik_cqs_event_union_t
         // ### 11999 - 12999 Memory ###
         // ############################
         magik_event_release_user_memory_t magik_event_release_user_memory;
-        magik_event_renderbuffer_submission_t magik_event_renderbuffer_submission;
+        magik_event_render_framebuffer_submission_t magik_event_render_framebuffer_submission;
     } U;
 } magik_cqs_event_union_t;
 
 /**
-* @brief This function should be used when creating the event union since it
-* sets initial values. 
+* @brief This function should be used when creating the event union since it sets initial internal state. 
 */
 MAGIK_API magik_cqs_event_union_t magik_make_event_union();
 
 /**
-* @brief This is a SDL-Style function meant to simplify the command application process for the DCC. The intended use sees
-* this function as the condition in a while loop. The while loop runs for as many iterations as there are commands in the 
-* Magik to DCC buffer. It further more extracts the current command and provides it to the DCC via the tagged union. 
+* @brief An SDL-Style function which allows the DCC to loop over the event stream and switch on specific events. The function returns 
+* "true" as long as there are events left and puts the current event into the union. This function is the only way for the DCC to 
+* extract elements from the event stream ! 
+* The function returns false if any of the provided pointers are invalid and, if the result is valid, a result type. 
 */
 MAGIK_API bool magik_cqs_poll_events(magik_render_manager_t manager, magik_cqs_event_union_t* event_union, e_magik_result_types* result);
 

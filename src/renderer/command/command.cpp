@@ -170,9 +170,9 @@ namespace magik
             }
         ),
 
-        command<MAGIK_COMMAND_SUBMIT_RENDERBUFFER>
+        command<MAGIK_COMMAND_SUBMIT_RENDER_FRAMEBUFFER>
         (
-            [](command_context_t ctx, const magik_command_submit_renderbuffer_t& cmd)
+            [](command_context_t ctx, const magik_command_submit_render_framebuffer_t& cmd)
             {
                 uint64_t session_handle = cmd.session_handle;
                 auto& borrow_registry = ctx.cqs_streams.borrow_registry;
@@ -224,8 +224,8 @@ namespace magik
                     }
                 }
 
-                magik_event_renderbuffer_submission_t evt{};
-                evt.header = magik_event_header_t{MAGIK_EVENT_RENDERBUFFER_SUBMISSION, sizeof(magik_event_renderbuffer_submission_t), cmd.header.user_handle};
+                magik_event_render_framebuffer_submission_t evt{};
+                evt.header = magik_event_header_t{MAGIK_EVENT_RENDER_FRAMEBUFFER_SUBMISSION, sizeof(magik_event_render_framebuffer_submission_t), cmd.header.user_handle};
                 evt.session_handle = session_handle;
                 evt.x_resolution = render_framebuffer.x_resolution;
                 evt.y_resolution = render_framebuffer.y_resolution;
