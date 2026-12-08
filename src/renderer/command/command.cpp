@@ -141,6 +141,33 @@ namespace magik
             }
         ),
 
+        command<MAGIK_COMMAND_SUBMIT_CYCLE_TIMES, MAGIK_OBSERVING>
+        (
+            [](command_context_t ctx, const magik_command_submit_cycle_times_t& cmd)
+            {
+                magik_event_cycle_times_submission_t evt{};
+                evt.header = magik_event_header_t{MAGIK_EVENT_STATUS_AND_ACTIVITY_SUBMISSION, sizeof(magik_event_cycle_times_submission_t), cmd.header.user_handle};
+                evt.latest_total_ms = ctx.latest_cycle_time_ms;
+                evt.latest_wavefront_ms = ctx.latest_wavefront_cycle_time_ms;
+            }
+        ),
+
+        command<MAGIK_COMMAND_SUBMIT_MEMORY_USAGE, MAGIK_OBSERVING>
+        (
+            [](command_context_t ctx, const magik_command_submit_memory_usage_t& cmd)
+            {
+
+            }
+        ),
+
+        command<MAGIK_COMMAND_SUBMIT_WAVEFRONT_STATISTICS, MAGIK_OBSERVING>
+        (
+            [](command_context_t ctx, const magik_command_submit_wavefront_statistics_t& cmd)
+            {
+
+            }
+        ),
+
 
 
         // ##############################################

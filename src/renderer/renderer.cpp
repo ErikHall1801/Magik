@@ -56,22 +56,25 @@ namespace magik
         e_magik_color_pipeline_update_policy_types& color_pipeline_update_policy;
         magik_render_manager::activity_t& mgr_activity;
 
+        float mgr_latest_cycle_time_ms;
+        float mgr_latest_wavefront_cycle_time_ms;
+
         static MAGIK_HOST process_command_buffers_t create(magik_render_manager* manager)
         {
-            process_command_buffers_t result{manager->cqs_streams.command.is_swap_ready.load(std::memory_order_acquire), manager->status.type, manager->status.reason, manager->cqs_streams, manager->render_framebuffer, manager->stage, manager->pending.framebuffer, manager->pending.wavefront, manager->pending.color_pipeline, manager->activity};
+            process_command_buffers_t result{manager->cqs_streams.command.is_swap_ready.load(std::memory_order_acquire), manager->status.type, manager->status.reason, manager->cqs_streams, manager->render_framebuffer, manager->stage, manager->pending.framebuffer, manager->pending.wavefront, manager->pending.color_pipeline, manager->activity, manager->chronos_statistics.latest_cycle_time_ms, manager->chronos_statistics.latest_wavefront_cycle_time_ms};
             return result;
         }
     };
 
     static MAGIK_HOST void process_mutating_commands(process_command_buffers_t args)
     {
-        command_context_t ctx{args.is_swap_ready, args.framebuffer_update_policy, args.wavefront_update_policy, args.color_pipeline_update_policy, args.mgr_status, args.mgr_status_reason, args.mgr_cqs_stream, args.mgr_render_framebuffer, args.mgr_stage, args.mgr_activity.type};
+        command_context_t ctx{args.is_swap_ready, args.framebuffer_update_policy, args.wavefront_update_policy, args.color_pipeline_update_policy, args.mgr_status, args.mgr_status_reason, args.mgr_cqs_stream, args.mgr_render_framebuffer, args.mgr_stage, args.mgr_activity.type, args.mgr_latest_cycle_time_ms, args.mgr_latest_wavefront_cycle_time_ms};
         consume_forward_mutating_commands(ctx);
     }
 
     static MAGIK_HOST void process_observering_commands(process_command_buffers_t args)
     {
-        command_context_t ctx{args.is_swap_ready, args.framebuffer_update_policy, args.wavefront_update_policy, args.color_pipeline_update_policy, args.mgr_status, args.mgr_status_reason, args.mgr_cqs_stream, args.mgr_render_framebuffer, args.mgr_stage, args.mgr_activity.type};
+        command_context_t ctx{args.is_swap_ready, args.framebuffer_update_policy, args.wavefront_update_policy, args.color_pipeline_update_policy, args.mgr_status, args.mgr_status_reason, args.mgr_cqs_stream, args.mgr_render_framebuffer, args.mgr_stage, args.mgr_activity.type, args.mgr_latest_cycle_time_ms, args.mgr_latest_wavefront_cycle_time_ms};
         consume_forward_observing_commands(ctx);
     }
 
@@ -250,6 +253,12 @@ namespace magik
         try_dispatch_cqs_buffer(args.event_db);
     }
 
+    static MAGIK_HOST void update_timings(magik_render_manager::chronos_statistics_t& args, float latest_cycle_time, float latest_wavefront_time)
+    {
+        args.latest_cycle_time_ms = latest_cycle_time;
+        args.latest_wavefront_cycle_time_ms = latest_wavefront_time;
+    }
+
     struct release_t
     {
         render_framebuffer_t& render_framebuffer;
@@ -282,6 +291,8 @@ namespace magik
 
         while(manager->is_nominal())
         {
+            auto total_start = timer_start();
+
             auto pcb_args = process_command_buffers_t::create(manager);
             process_mutating_commands(pcb_args);
 
@@ -289,13 +300,17 @@ namespace magik
 
             set_activity(set_activity_t::create(manager));
 
-            compute_wavefront_sample(compute_wavefront_sample_t::create(manager));
+            auto wavefront_latest = timer_measure_durration(compute_wavefront_sample, compute_wavefront_sample_t::create(manager));
 
             splat_to_renderbuffer(splat_to_renderbuffer_t::create(manager));
 
             process_observering_commands(pcb_args);
 
             dispatch_event_buffer(dispatch_event_buffer_t::create(manager));
+
+            auto total_stop = timer_stop(total_start);
+
+            update_timings(manager->chronos_statistics, total_stop, wavefront_latest);
         }
 
         release(release_t::create(manager));

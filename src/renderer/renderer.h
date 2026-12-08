@@ -10,8 +10,8 @@
 #include "color_pipeline.h"
 #include <thread>
 #include <atomic>
-#include <chrono>
 #include <cstring>
+#include "internal_timer.h"
 
 struct magik_render_manager
 {
@@ -55,6 +55,12 @@ struct magik_render_manager
         magik::e_magik_wavefront_buffer_update_policy_types wavefront;
         magik::e_magik_color_pipeline_update_policy_types color_pipeline;
     } pending;
+
+    struct chronos_statistics_t
+    {
+        float latest_cycle_time_ms;
+        float latest_wavefront_cycle_time_ms;
+    } chronos_statistics;
 
     MAGIK_HOST bool is_nominal()
     {

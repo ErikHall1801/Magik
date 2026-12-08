@@ -50,7 +50,7 @@ namespace magik
 
     struct cqs_borrow_registry_t
     {
-        // Key = Session handle 
+        // Key = Session handle
         std::mt19937_64 rng;
         std::unordered_map<uint64_t, cqs_borrow_registry_element_t> elements;
     };
@@ -77,6 +77,9 @@ namespace magik
         stage_t& stage;
 
         e_magik_activity_types& activity_type;
+
+        float latest_cycle_time_ms;
+        float latest_wavefront_cycle_time_ms;
     };
 
     struct command_element_t
