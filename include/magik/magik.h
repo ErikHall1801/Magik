@@ -281,7 +281,7 @@ typedef void* (*magik_gl_loader_proc)(const char* name);
 * @return MAGIK_RESULT_SUCCESS, MAGIK_ERROR_INVALID_POINTER, MAGIK_ERROR_GL_LOADER_FAILED
 *
 * @warning Magik links its own copy of the OpenGL loader, so the host application loading OpenGL for itself does not load Magiks. Call 
-* this once, with the OpenGL context current on the calling thread, before magik_get_system_Info() or usage of OpenGL - CUDA related 
+* this once, with the OpenGL context current on the calling thread, before magik_get_system_info() or usage of OpenGL - CUDA related 
 * API functions. 
 */
 MAGIK_API e_magik_result_types magik_gl_init(magik_gl_loader_proc loader);
@@ -664,10 +664,7 @@ typedef enum e_magik_cqs_command_types
 } e_magik_cqs_command_types;
 
 /**
-* @brief Command data types. 
-* 
-* @warning The user should not populate this struct themselves but instead utilize the provided make_command_header() function. The header 
-* contains information Magik needs to generate when the push function is called. 
+* @brief Command data types.
 */
 typedef struct MAGIK_ALIGN8 magik_command_header_t
 {
@@ -1079,7 +1076,7 @@ typedef struct MAGIK_ALIGN8 magik_event_release_user_memory_t
 } magik_event_release_user_memory_t;
 
 // ##############################################
-// ### 11000 - 11999 Performance & statistics ###
+// ### 22000 - 22999 Performance & statistics ###
 // ##############################################
 typedef struct MAGIK_ALIGN8 magik_event_status_and_activity_submission_t
 {
@@ -1094,19 +1091,19 @@ typedef struct MAGIK_ALIGN8 magik_event_performance_statistics_submission_t
     magik_event_header_t header;
     float latest_total_ms;
     float latest_wavefront_ms;
-    size_t total_borrow_registry_host;
-    size_t total_borrow_registry_device;
-    size_t total_borrow_registry_pinned;
-    size_t total_borrow_registry_unified;
-    size_t total_wavefront_ray_pool;
-    size_t total_wavefront_film_pool;
-    size_t total_wavefront_queue_pool;
-    size_t total_render_framebuffer;
+    uint64_t total_borrow_registry_host;
+    uint64_t total_borrow_registry_device;
+    uint64_t total_borrow_registry_pinned;
+    uint64_t total_borrow_registry_unified;
+    uint64_t total_wavefront_ray_pool;
+    uint64_t total_wavefront_film_pool;
+    uint64_t total_wavefront_queue_pool;
+    uint64_t total_render_framebuffer;
 } magik_event_performance_statistics_submission_t;
 
-// ##############################################
-// ### 22000 - 22999 Performance & statistics ###
-// ##############################################
+// ################################################
+// ### 23000 - 23999 Render framebuffers & AOVs ###
+// ################################################
 typedef struct MAGIK_ALIGN8 magik_event_render_framebuffer_submission_t
 {
     magik_event_header_t header;
@@ -1128,7 +1125,7 @@ typedef struct magik_cqs_event_union_t
     union
     {
         // #######################################
-        // ### 10000 - 10999 Warnings & Errors ###
+        // ### 20000 - 20999 Warnings & Errors ###
         // #######################################
         magik_event_warning_t magik_event_warning;
         magik_event_error_t magik_event_error;
