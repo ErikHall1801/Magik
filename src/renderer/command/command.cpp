@@ -141,30 +141,23 @@ namespace magik
             }
         ),
 
-        command<MAGIK_COMMAND_SUBMIT_CYCLE_TIMES, MAGIK_OBSERVING>
+        command<MAGIK_COMMAND_SUBMIT_PERFORMANCE_STATISTICS, MAGIK_OBSERVING>
         (
-            [](command_context_t ctx, const magik_command_submit_cycle_times_t& cmd)
+            [](command_context_t ctx, const magik_command_submit_performance_statistics_t& cmd)
             {
-                magik_event_cycle_times_submission_t evt{};
-                evt.header = magik_event_header_t{MAGIK_EVENT_STATUS_AND_ACTIVITY_SUBMISSION, sizeof(magik_event_cycle_times_submission_t), cmd.header.user_handle};
-                evt.latest_total_ms = ctx.latest_cycle_time_ms;
-                evt.latest_wavefront_ms = ctx.latest_wavefront_cycle_time_ms;
-            }
-        ),
-
-        command<MAGIK_COMMAND_SUBMIT_MEMORY_USAGE, MAGIK_OBSERVING>
-        (
-            [](command_context_t ctx, const magik_command_submit_memory_usage_t& cmd)
-            {
-
-            }
-        ),
-
-        command<MAGIK_COMMAND_SUBMIT_WAVEFRONT_STATISTICS, MAGIK_OBSERVING>
-        (
-            [](command_context_t ctx, const magik_command_submit_wavefront_statistics_t& cmd)
-            {
-
+                magik_event_performance_statistics_submission_t evt{};
+                evt.header = magik_event_header_t{MAGIK_EVENT_PERFORMANCE_STATISTICS_SUBMISSION, sizeof(magik_event_performance_statistics_submission_t), cmd.header.user_handle};
+                evt.latest_total_ms = ctx.performance_statistics.latest_total_cycle_time_ms;
+                evt.latest_wavefront_ms = ctx.performance_statistics.latest_wavefront_cycle_time_ms;
+                evt.total_borrow_registry_host = ctx.performance_statistics.total_borrow_registry_host;
+                evt.total_borrow_registry_device = ctx.performance_statistics.total_borrow_registry_device;
+                evt.total_borrow_registry_pinned = ctx.performance_statistics.total_borrow_registry_pinned;
+                evt.total_borrow_registry_unified = ctx.performance_statistics.total_borrow_registry_unified;
+                evt.total_wavefront_ray_pool = ctx.performance_statistics.total_wavefront_ray_pool;
+                evt.total_wavefront_film_pool = ctx.performance_statistics.total_wavefront_film_pool;
+                evt.total_wavefront_queue_pool = ctx.performance_statistics.total_wavefront_queue_pool;
+                evt.total_render_framebuffer = ctx.performance_statistics.total_render_framebuffer;
+                push_element<magik_event_header_t>(ctx.cqs_streams.event.write, &evt);
             }
         ),
 

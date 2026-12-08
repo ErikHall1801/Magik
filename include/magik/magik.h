@@ -451,17 +451,7 @@ typedef enum e_magik_cqs_command_types
     /**
     * @brief Requests the renderers latest and average cycle times.  
     */
-    MAGIK_COMMAND_SUBMIT_CYCLE_TIMES = 2001,
-
-    /**
-    * @brief Requests the current memory usage statistics broken up into domains. 
-    */
-    MAGIK_COMMAND_SUBMIT_MEMORY_USAGE = 2002,
-
-    /**
-    * @brief Requests the current occupancy count of all queues involved in the wavefront as well as related statistics. 
-    */
-    MAGIK_COMMAND_SUBMIT_WAVEFRONT_STATISTICS = 2003,
+    MAGIK_COMMAND_SUBMIT_PERFORMANCE_STATISTICS = 2001,
 
 
 
@@ -510,7 +500,7 @@ typedef enum e_magik_cqs_command_types
     /**
     * @brief Sets the internal render flag to "Pause"
     */
-    MAGIK_COMMAND_SET_STATE_PAUSE = 2001,
+    MAGIK_COMMAND_SET_STATE_PAUSE = 4001,
 
 
 
@@ -703,20 +693,10 @@ typedef struct MAGIK_ALIGN8 magik_command_submit_status_and_activity_t
     magik_command_header_t header;
 } magik_command_submit_status_and_activity_t;
 
-typedef struct MAGIK_ALIGN8 magik_command_submit_cycle_times_t
+typedef struct MAGIK_ALIGN8 magik_command_submit_performance_statistics_t
 {
     magik_command_header_t header;
-} magik_command_submit_cycle_times_t;
-
-typedef struct MAGIK_ALIGN8 magik_command_submit_memory_usage_t
-{
-    magik_command_header_t header;
-} magik_command_submit_memory_usage_t;
-
-typedef struct MAGIK_ALIGN8 magik_command_submit_wavefront_statistics_t
-{
-    magik_command_header_t header;
-} magik_command_submit_wavefront_statistics_t;
+} magik_command_submit_performance_statistics_t;
 
 // ##############################################
 // ### 3000 - 3999 Render framebuffers & AOVs ###
@@ -1052,17 +1032,7 @@ typedef enum e_magik_cqs_event_types
     /**
     * @brief Submits the latest and average cycle times of the renderer split between the total and wavefront time. 
     */
-    MAGIK_EVENT_CYCLE_TIMES_SUBMISSION = 22001,
-
-    /**
-    * @brief 
-    */
-    MAGIK_EVENT_MEMORY_USAGE_SUBMISSION = 22002,
-
-    /**
-    * @brief 
-    */
-    MAGIK_EVENT_WAVEFRONT_STATISTICS_SUBMISSION = 22003,
+    MAGIK_EVENT_PERFORMANCE_STATISTICS_SUBMISSION = 22001,
 
 
 
@@ -1119,31 +1089,20 @@ typedef struct MAGIK_ALIGN8 magik_event_status_and_activity_submission_t
     e_magik_result_types status_reason;
 } magik_event_status_and_activity_submission_t;
 
-typedef struct MAGIK_ALIGN8 magik_event_cycle_times_submission_t
+typedef struct MAGIK_ALIGN8 magik_event_performance_statistics_submission_t
 {
     magik_event_header_t header;
     float latest_total_ms;
     float latest_wavefront_ms;
-} magik_event_cycle_times_submission_t;
-
-typedef struct MAGIK_ALIGN8 magik_event_memory_usage_submission_t
-{
-    magik_event_header_t header;
-    uint64_t wavefront_ray_pool;
-    uint64_t wavefront_film_pool;
-    uint64_t borrow_registry;
-} magik_event_memory_usage_submission_t;
-
-typedef struct MAGIK_ALIGN8 magik_event_wavefront_statistics_submission_t
-{
-    magik_event_header_t header;
-    uint32_t iteration;
-    uint64_t pending_queue_count;
-    uint64_t advance_A_queue_count;
-    uint64_t advance_B_queue_count;
-    uint64_t intersect_queue_count;
-    uint64_t bxdf_queue_count;
-} magik_event_wavefront_statistics_submission_t;
+    size_t total_borrow_registry_host;
+    size_t total_borrow_registry_device;
+    size_t total_borrow_registry_pinned;
+    size_t total_borrow_registry_unified;
+    size_t total_wavefront_ray_pool;
+    size_t total_wavefront_film_pool;
+    size_t total_wavefront_queue_pool;
+    size_t total_render_framebuffer;
+} magik_event_performance_statistics_submission_t;
 
 // ##############################################
 // ### 22000 - 22999 Performance & statistics ###
@@ -1183,9 +1142,7 @@ typedef struct magik_cqs_event_union_t
         // ### 22000 - 22999 Performance & statistics ###
         // ##############################################
         magik_event_status_and_activity_submission_t magik_event_status_and_activity_submission;
-        magik_event_cycle_times_submission_t magik_event_cycle_times_submission;
-        magik_event_memory_usage_submission_t magik_event_memory_usage_submission;
-        magik_event_wavefront_statistics_submission_t magik_event_wavefront_statistics_submission;
+        magik_event_performance_statistics_submission_t magik_event_performance_statistics_submission;
 
         // ################################################
         // ### 23000 - 23999 Render framebuffers & AOVs ###

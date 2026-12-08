@@ -29,6 +29,8 @@ namespace magik
         uint32_t queue_ceiling = 0;
         uint32_t iteration = 0;
  
+        size_t total_size_queue_pool = 0;
+        size_t total_size_ray_pool = 0;
         device_mem_arena arena;
 
         queue_pool_layout queue_pool;

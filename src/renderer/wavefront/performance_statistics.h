@@ -4,6 +4,26 @@
 
 namespace magik
 {
+    struct performance_statistics_t
+    {
+        // Timings
+        float latest_total_cycle_time_ms = 0.0f;
+        float latest_wavefront_cycle_time_ms = 0.0f;
+
+        // Memory
+        size_t total_borrow_registry_host = 0;
+        size_t total_borrow_registry_device = 0;
+        size_t total_borrow_registry_pinned = 0;
+        size_t total_borrow_registry_unified = 0;
+        size_t total_wavefront_ray_pool = 0;
+        size_t total_wavefront_film_pool = 0;
+        size_t total_wavefront_queue_pool = 0;
+        size_t total_render_framebuffer = 0;
+
+        // Wavefront 
+        // Simply the queues, plus the ceiling maybe. 
+    };
+
     template<typename T_function, typename... function_args> static float timer_measure_durration(T_function&& f, function_args&&... f_args)
     {
         auto t0 = std::chrono::steady_clock::now();

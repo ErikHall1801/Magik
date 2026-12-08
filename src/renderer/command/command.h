@@ -16,6 +16,7 @@
 #include <unordered_map>
 #include <vector>
 #include <random>
+#include "performance_statistics.h"
 
 namespace magik
 {
@@ -78,8 +79,7 @@ namespace magik
 
         e_magik_activity_types& activity_type;
 
-        float latest_cycle_time_ms;
-        float latest_wavefront_cycle_time_ms;
+        performance_statistics_t& performance_statistics;
     };
 
     struct command_element_t
@@ -134,6 +134,21 @@ namespace magik
 
         memcpy(buffer->elements.data() + start, &header, sizeof(T_header));
         return true;
+    }
+
+    template<e_magik_cqs_memory_types e> size_t sum_memory_usage_by_type(cqs_borrow_registry_t& borrow_registry)
+    {
+        size_t total = 0;
+
+        for(auto [key, value] : borrow_registry.elements)
+        {
+            if(value.memory_type == e)
+            {
+                total += value._size;
+            }
+        }
+
+        return total;
     }
 
     bool extract_event_element(base_cqs_buffer_t* event_buffer, event_element_t& evt, size_t& playhead, size_t& command_offset);

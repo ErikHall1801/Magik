@@ -55,11 +55,15 @@ namespace magik
         wavefront_buffer.ray_pool.set_n_dimension<intrinsic_spectral_irradiance_t>(wavefront_buffer.n_isi_bin);
 
         size_t total_size_bytes = 0;
-        total_size_bytes += align_up(wavefront_buffer.queue_pool.total_bytes(wavefront_buffer.x_resolution, wavefront_buffer.y_resolution, wavefront_buffer.n_geodesic_step_limit) + wavefront_buffer.ray_pool.total_bytes(wavefront_buffer.x_resolution, wavefront_buffer.y_resolution));
+        size_t total_size_queue_pool = wavefront_buffer.queue_pool.total_bytes(wavefront_buffer.x_resolution, wavefront_buffer.y_resolution, wavefront_buffer.n_geodesic_step_limit);
+        size_t total_size_ray_pool = wavefront_buffer.ray_pool.total_bytes(wavefront_buffer.x_resolution, wavefront_buffer.y_resolution);
+        total_size_bytes += align_up(total_size_queue_pool + total_size_ray_pool);
 
         wavefront_buffer.arena = device_arena_create_async(user_stream, total_size_bytes);
         wavefront_buffer.queue_pool.assign(&wavefront_buffer.arena, wavefront_buffer.x_resolution, wavefront_buffer.y_resolution, wavefront_buffer.n_geodesic_step_limit);
         wavefront_buffer.ray_pool.assign(&wavefront_buffer.arena, wavefront_buffer.x_resolution, wavefront_buffer.y_resolution);
+        wavefront_buffer.total_size_queue_pool = total_size_queue_pool;
+        wavefront_buffer.total_size_ray_pool = total_size_ray_pool;
 
         check_cuda_errors(cudaMemsetAsync(wavefront_buffer.arena.d_base, 0x0, total_size_bytes, user_stream));
     }

@@ -11,7 +11,7 @@
 #include <thread>
 #include <atomic>
 #include <cstring>
-#include "internal_timer.h"
+#include "performance_statistics.h"
 
 struct magik_render_manager
 {
@@ -30,7 +30,7 @@ struct magik_render_manager
 
     // DCC <-> worker
     magik::cqs_streams_t cqs_streams;
-    magik::render_framebuffer_t render_framebuffer; // TBR
+    magik::render_framebuffer_t render_framebuffer;
 
     // Worker only
     magik::stage_t stage;
@@ -56,11 +56,7 @@ struct magik_render_manager
         magik::e_magik_color_pipeline_update_policy_types color_pipeline;
     } pending;
 
-    struct chronos_statistics_t
-    {
-        float latest_cycle_time_ms;
-        float latest_wavefront_cycle_time_ms;
-    } chronos_statistics;
+    magik::performance_statistics_t performance_statistics;
 
     MAGIK_HOST bool is_nominal()
     {
