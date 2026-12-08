@@ -646,21 +646,91 @@ typedef enum e_magik_cqs_command_types
     // ### 8000 - 8999 Stage - Render settings ###
     // ###########################################
     /**
-    * @brief The number of samples evaluated before Magik automatically changes state to "IDLE". Note, "0" samples does not mean "infinite".
-    * It means "zero samples". There is no value for continious rendering ! 
-    */
-    MAGIK_COMMAND_SET_N_SAMPLE_LIMIT = 8000,
-
-    /**
     * @brief Sets the maximum number of geodesic steps Magik is allowed to take throughout an entire path's trajectory. This is not the same 
     * as the bounce limits ! For every interaction, such as reflections, many geodesic steps might be consumed. 
     */
-    MAGIK_COMMAND_SET_N_GEODESIC_STEP_LIMIT = 8001,
+    MAGIK_COMMAND_SET_N_GEODESIC_STEP_LIMIT = 8000,
     
     /**
     * @brief Sets the maximum number of reflections.
     */
     MAGIK_COMMAND_SET_N_REFLECTED_LIMIT = 8002,
+
+    /**
+    * @brief Sets the minimum and maximum sampling bounds for each ray in the wavefront. As a relativistic renderer Magik's rays have a higher 
+    * baseline cost and greater delta between them. A ray which missed the event horizon will requiere orders of magnitude less computations than
+    * a grazing one. The wavefront architecture allows for quick rays to converge without having to wait for the slowest onces. Convergence is 
+    * measured by taking into account the ray's x sample number and noise level. A ray will be considered converged if it has completed more than 
+    * the minimum X samples and either matched the maximum or went below the noise threshold. When this happens Magik refills the queue and, over 
+    * time, focuses resources on slow regions.
+    * The maximum value should be considered as a worst case upper bound. Most rays should not reach it. The min, on the other hand, needs to be 
+    * chosen carefully. An insufficent value could allow for rays that, through sheer randomness, have a small difference at low sample counts to
+    * be consdered converged. However, a low value allows rays to be marked as converged more quickly. A good default value is 64.  
+    * Magik does not support continious sampling. Values of 0 do not allow the renderer to go on forever ! 
+    * This commands range is [0-Inf].
+    */
+    MAGIK_COMMAND_SET_X_SAMPLE_MIN_MAX = 8100, 
+
+    /**
+    * @brief The noise threshold is one of the two metrics Magik uses to determine if a ray has converged within the wavefront. It is based on the 
+    * difference between a pixels previews and current linear color. If this difference is smaller or equal to the noise threshold the ray is 
+    * considered converged. This commands range is [0-Inf].
+    */
+    MAGIK_COMMAND_SET_NOISE_THRESHOLD = 8101,
+
+    /**
+    * @brief Magik's ray pool is an object within the wavefront sampler that contains all in flight rays. It contains all variables requiered for 
+    * the relativistic light path evaluation. The capacity of the pool determines how many geodesics can be processed in parallel. This value does 
+    * not have to be equal to the number of pixels. It can be bigger or smaller and should largely be changed to reduce Magik's memory demand. 
+    * A good default value range is between 2 and 4 million. This commands range is [1-Inf].
+    */
+    MAGIK_COMMAND_SET_RAY_POOL_CAPACITY = 8102,
+
+    /**
+    * @brief Magik uses the second momentum method to estimate the error in a pixel's color. The error is computed and compared agains the user 
+    * chosen noise threshold on a periodic basis set by this command. The computation, comparison and possible eviction of ray's from the 
+    * wavefront are not for free. A good default value is 32. This commands range is [1-Inf]. This is an advanced setting !
+    */
+    MAGIK_COMMAND_SET_NOISE_TEST_INTERVAL = 8200,
+
+    /**
+    * @brief Magik's wavefront sampler works by evolving a ray pool through the various path tracing stages, such as advancing the geodesic, TLAS
+    * BLAS intersection tests or the bxdf. At each step ray's might be evicted from the pool for various reasons. They may have converged, hit nothing
+    * or run out of steps. Instead of letting the pool drain Magik will keep refill the pool to capacity once its occupancy has dropped below the 
+    * user chosen value. For example, if the ray pool contains 2 million rays and the refill threshold is set at 0.5 (50%), then Magik will refill the
+    * pool to 2 million rays in flight once it dropped below 1 million. 
+    * The gap between refills is intentional. It is better to refill the pool with hundreds of thousands or millions or rays at once as opposed to a 
+    * few dozen for memory coherence and overhead reasons. The user should remember that refilling the queue is not free. A good default value is 0.5.
+    * This commands range is [0-1]. 
+    * This is considered an advanced setting ! 
+    */
+    MAGIK_COMMAND_SET_REFILL_THRESHOLD = 8201,
+
+    /**
+    * @brief Magik's wavefront sampler is composed of various internal queue's which hold ray id's. Over time the queue's become increasingly
+    * disordered which hurts performance as, for instance, memory access patterns become essentially random. Sorting improves coherence but is not 
+    * free. Instead of a fixed interval between sorts Magik uses a dynamic heuristic to measure the disorder of a queue and sort it on demand.
+    * The value is normalized [0-1] where 1 means a sort only happens when the queue has reached maximum possible disorder. A good default value 
+    * is [TO BE DETERMINED]. This commands range is [0-1]. This is an advanced setting !  
+    */
+    MAGIK_COMMAND_SET_SORT_ENTROPY_THRESHOLD = 8202,
+
+    /**
+    * @brief Magik uses an entropy-like metric to determine how disordered the wavefront's queue's are. Taking these periodic measurements is not 
+    * cheap itself. This command sets after how many cycles the metrics are measured. Do note, the sample count is a variable local to each ray in 
+    * flight. Thus it cannot be used to determine measurements intervals. Instead cycles are measured, which can be imagined as advacing the wavefront 
+    * by N steps. 
+    * A decent default value is 128. This commands range is [0-Inf]. This is considered an advanced setting ! 
+    */
+    MAGIK_COMMAND_SET_QUEUE_ENTROPY_MEASUREMENT_INTERVAL = 8203,
+
+    /**
+    * @brief The morton hierarchy is used by Magik to determine where ray's draw work from during the refilling process. The hierarchy imagines a spatial
+    * partitioning grid over the image with increasing sizes. For a setting of 2, the leaf cell containes 4 rays, the next 4x4 = 16, the next 8x8 and so 
+    * on. Since many rays might attempt to draw work at once atomic operations are used. Smaller leaf sizes reduce contention between threads. Larger cells
+    * draw work from more regions of the image, allowing for quicker decisions. A good default value is 4x4. This is considered an advanced setting ! 
+    */
+    MAGIK_COMMAND_SET_MORTON_LEAF_CELL_SIZE = 8204,
 } e_magik_cqs_command_types;
 
 /**
@@ -959,12 +1029,6 @@ typedef struct MAGIK_ALIGN8 magik_command_set_view_transform_agx_look_t
 // ###########################################
 // ### 8000 - 8999 Stage - Render settings ###
 // ###########################################
-typedef struct MAGIK_ALIGN8 magik_command_set_n_sample_limit_t
-{
-    magik_command_header_t header;
-    uint32_t n_sample_limit;
-} magik_command_set_n_sample_limit_t;
-
 typedef struct MAGIK_ALIGN8 magik_command_set_n_geodesic_step_limit_t
 {
     magik_command_header_t header;
@@ -976,6 +1040,55 @@ typedef struct MAGIK_ALIGN8 magik_command_set_n_reflected_limit_t
     magik_command_header_t header;
     uint32_t n_reflected_limit; // Recommended value: 9
 } magik_command_set_n_reflected_limit_t; 
+
+typedef struct MAGIK_ALIGN8 magik_command_set_x_sample_limit_min_max_t
+{
+    magik_command_header_t header;
+    uint32_t min;
+    uint32_t max;
+} magik_command_set_x_sample_limit_min_max_t;
+
+typedef struct MAGIK_ALIGN8 magik_command_set_noise_threshold_t
+{
+    magik_command_header_t header;
+    float threshold;
+} magik_command_set_noise_threshold_t;
+
+typedef struct MAGIK_ALIGN8 magik_command_set_ray_pool_capacity_t
+{
+    magik_command_header_t header;
+    uint32_t capacity;
+} magik_command_set_ray_pool_capacity_t;
+
+typedef struct MAGIK_ALIGN8 magik_command_set_noise_test_interval_t
+{
+    magik_command_header_t header;
+    uint32_t interval;
+} magik_command_set_noise_test_interval_t;
+
+typedef struct MAGIK_ALIGN8 magik_command_set_refill_threshold_t
+{
+    magik_command_header_t header;
+    uint32_t threshold;
+} magik_command_set_refill_threshold_t;
+
+typedef struct MAGIK_ALIGN8 magik_command_set_sort_entropy_threshold_t
+{
+    magik_command_header_t header;
+    float threshold;
+} magik_command_set_sort_entropy_threshold_t;
+
+typedef struct MAGIK_ALIGN8 magik_command_set_queue_entropy_measurement_interval_t
+{
+    magik_command_header_t header;
+    uint32_t interval_in_cycles;
+} magik_command_set_queue_entropy_measurement_interval_t;
+
+typedef struct MAGIK_ALIGN8 magik_command_set_morton_leaf_cell_size_t
+{
+    magik_command_header_t header;
+    uint32_t leaf_size; 
+} magik_command_set_morton_leaf_cell_size_t;
 
 /**
 * @brief The list of all event types Magik can push to the event stream. Whenever the DCC submits a command one of three things can happen. 

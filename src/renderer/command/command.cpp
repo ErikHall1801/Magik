@@ -644,15 +644,6 @@ namespace magik
         // ###########################################
         // ### 8000 - 8999 Stage - Render settings ###
         // ###########################################
-        command<MAGIK_COMMAND_SET_N_SAMPLE_LIMIT, MAGIK_MUTATING>
-        (
-            [](command_context_t ctx, const magik_command_set_n_sample_limit_t& cmd)
-            {
-                raise_update_policy(ctx.wavefront_update_policy, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
-                ctx.stage.render_settings.x_sample_limit = cmd.n_sample_limit;
-            }
-        ),
-
         command<MAGIK_COMMAND_SET_N_GEODESIC_STEP_LIMIT, MAGIK_MUTATING>
         (
             [](command_context_t ctx, const magik_command_set_n_geodesic_step_limit_t& cmd)
@@ -668,6 +659,87 @@ namespace magik
             {
                 raise_update_policy(ctx.wavefront_update_policy, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
                 ctx.stage.render_settings.n_reflected_limit = cmd.n_reflected_limit;
+            }
+        ),
+
+        command<MAGIK_COMMAND_SET_X_SAMPLE_MIN_MAX, MAGIK_MUTATING>
+        (
+            [](command_context_t ctx, const magik_command_set_x_sample_limit_min_max_t& cmd)
+            {
+                raise_update_policy(ctx.wavefront_update_policy, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
+                if(cmd.max < cmd.min) {warning(ctx, cmd.header, MAGIK_RESULT_INVALID_VALUE_RANGE); return; }
+                ctx.stage.render_settings.x_sample_max = cmd.max;
+                ctx.stage.render_settings.x_sample_min = cmd.min;
+            }
+        ),
+
+        command<MAGIK_COMMAND_SET_NOISE_THRESHOLD, MAGIK_MUTATING>
+        (
+            [](command_context_t ctx, const magik_command_set_noise_threshold_t& cmd)
+            {
+                raise_update_policy(ctx.wavefront_update_policy, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
+                if(cmd.threshold < 0.0f) {warning(ctx, cmd.header, MAGIK_RESULT_INVALID_VALUE_RANGE); return; }
+                ctx.stage.render_settings.noise_threshold = cmd.threshold;
+            }
+        ),
+
+        command<MAGIK_COMMAND_SET_RAY_POOL_CAPACITY, MAGIK_MUTATING>
+        (
+            [](command_context_t ctx, const magik_command_set_ray_pool_capacity_t& cmd)
+            {
+                raise_update_policy(ctx.wavefront_update_policy, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
+                if(cmd.capacity == 0 || isnan(cmd.capacity) || isinf(cmd.capacity)) {warning(ctx, cmd.header, MAGIK_RESULT_INVALID_VALUE_RANGE); return; }
+                ctx.stage.render_settings.ray_pool_capacity = cmd.capacity;
+            }
+        ),
+
+        command<MAGIK_COMMAND_SET_NOISE_TEST_INTERVAL, MAGIK_MUTATING>
+        (
+            [](command_context_t ctx, const magik_command_set_noise_test_interval_t& cmd)
+            {
+                raise_update_policy(ctx.wavefront_update_policy, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
+                if(cmd.interval == 0 || isnan(cmd.interval) || isinf(cmd.interval)) {warning(ctx, cmd.header, MAGIK_RESULT_INVALID_VALUE_RANGE); return; }
+                ctx.stage.render_settings.noise_test_interval = cmd.interval;
+            }
+        ),
+
+        command<MAGIK_COMMAND_SET_REFILL_THRESHOLD, MAGIK_MUTATING>
+        (
+            [](command_context_t ctx, const magik_command_set_refill_threshold_t& cmd)
+            {
+                raise_update_policy(ctx.wavefront_update_policy, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
+                if(cmd.threshold == 0 || isnan(cmd.threshold) || isinf(cmd.threshold)) {warning(ctx, cmd.header, MAGIK_RESULT_INVALID_VALUE_RANGE); return; }
+                ctx.stage.render_settings.refill_threshold = cmd.threshold;
+            }
+        ),
+
+        command<MAGIK_COMMAND_SET_SORT_ENTROPY_THRESHOLD, MAGIK_MUTATING>
+        (
+            [](command_context_t ctx, const magik_command_set_sort_entropy_threshold_t& cmd)
+            {
+                raise_update_policy(ctx.wavefront_update_policy, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
+                if(cmd.threshold < 0.0f || isnan(cmd.threshold) || isinf(cmd.threshold)) {warning(ctx, cmd.header, MAGIK_RESULT_INVALID_VALUE_RANGE); return; }
+                ctx.stage.render_settings.sort_entropy_threshold = cmd.threshold;
+            }
+        ),
+
+        command<MAGIK_COMMAND_SET_QUEUE_ENTROPY_MEASUREMENT_INTERVAL, MAGIK_MUTATING>
+        (
+            [](command_context_t ctx, const magik_command_set_queue_entropy_measurement_interval_t& cmd)
+            {
+                raise_update_policy(ctx.wavefront_update_policy, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
+                if(cmd.interval_in_cycles == 0 || isnan(cmd.interval_in_cycles) || isinf(cmd.interval_in_cycles)) {warning(ctx, cmd.header, MAGIK_RESULT_INVALID_VALUE_RANGE); return; }
+                ctx.stage.render_settings.sort_entropy_measurement_interval = cmd.interval_in_cycles;
+            }
+        ),
+
+        command<MAGIK_COMMAND_SET_MORTON_LEAF_CELL_SIZE, MAGIK_MUTATING>
+        (
+            [](command_context_t ctx, const magik_command_set_morton_leaf_cell_size_t& cmd)
+            {
+                raise_update_policy(ctx.wavefront_update_policy, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
+                if(cmd.leaf_size == 0 || isnan(cmd.leaf_size) || isinf(cmd.leaf_size)) {warning(ctx, cmd.header, MAGIK_RESULT_INVALID_VALUE_RANGE); return; }
+                ctx.stage.render_settings.morton_leaf_cell_size = cmd.leaf_size;
             }
         ),
     });
