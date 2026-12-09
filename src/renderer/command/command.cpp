@@ -664,7 +664,7 @@ namespace magik
 
         command<MAGIK_COMMAND_SET_X_SAMPLE_MIN_MAX, MAGIK_MUTATING>
         (
-            [](command_context_t ctx, const magik_command_set_x_sample_limit_min_max_t& cmd)
+            [](command_context_t ctx, const magik_command_set_x_sample_min_max_t& cmd)
             {
                 raise_update_policy(ctx.wavefront_update_policy, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
                 if(cmd.max < cmd.min) {warning(ctx, cmd.header, MAGIK_RESULT_INVALID_VALUE_RANGE); return; }

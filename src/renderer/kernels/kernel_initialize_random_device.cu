@@ -12,14 +12,14 @@ namespace magik
         curand_init(clock64(), thread_id, 0, &d_random_device[thread_id]);
     }
 
-    void launch_kernel_initialize_random_device_async(wavefront_buffer_t& wavefront_buffer, cudaStream_t user_stream)
+    void launch_kernel_initialize_random_device_async(wavefront_state_t& wavefront_state, cudaStream_t user_stream)
     {
         dim3 threads_per_block = dim3(16, 16, 1);
-        dim3 n_block = magik::compute_n_blocks(wavefront_buffer.x_resolution, wavefront_buffer.y_resolution, 16, 16);
+        dim3 n_block = magik::compute_n_blocks(wavefront_state.film_pool_x_resolution, wavefront_state.film_pool_y_resolution, 16, 16);
 
-        curandState_t* d_random_device = wavefront_buffer.ray_pool.get<random_device_t>();
+        curandState_t* d_random_device = wavefront_state.ray_pool.get<random_device_t>();
 
-        kernel_initialize_random_device<<<n_block, threads_per_block, 0, user_stream>>>(d_random_device, wavefront_buffer.x_resolution, wavefront_buffer.y_resolution);
+        kernel_initialize_random_device<<<n_block, threads_per_block, 0, user_stream>>>(d_random_device, wavefront_state.film_pool_x_resolution, wavefront_state.film_pool_y_resolution);
         check_cuda_errors(cudaGetLastError());
     }
 }

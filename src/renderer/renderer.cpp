@@ -52,7 +52,7 @@ namespace magik
         render_framebuffer_t& mgr_render_framebuffer;
         stage_t& mgr_stage;
         e_magik_render_framebuffer_update_policy_types& framebuffer_update_policy;
-        e_magik_wavefront_buffer_update_policy_types& wavefront_update_policy;
+        e_magik_wavefront_state_update_policy_types& wavefront_update_policy;
         e_magik_color_pipeline_update_policy_types& color_pipeline_update_policy;
         magik_render_manager::activity_t& mgr_activity;
         performance_statistics_t& mgr_performance_statistics;
@@ -79,7 +79,7 @@ namespace magik
     struct apply_update_policy_t
     {
         update_render_framebuffer_t framebuffer;
-        update_wavefront_buffer_t wavefront;
+        update_wavefront_state_t wavefront;
         update_color_pipeline_t color_pipeline;
 
         static MAGIK_HOST apply_update_policy_t create(magik_render_manager* manager)
@@ -96,13 +96,12 @@ namespace magik
                 .wavefront =
                 {
                     .update_policy = manager->pending.wavefront,
-                    .wavefront_buffer = manager->wavefront_buffer,
-                    .x_sample = manager->activity.x_sample,
+                    .wavefront_state = manager->wavefront_state,
                     .user_stream = static_cast<cudaStream_t>(manager->cuda_stream),
-                    .x_resolution_target = manager->stage.optical_system_settings.x_resolution,
-                    .y_resolution_target = manager->stage.optical_system_settings.y_resolution,
-                    .n_geodesic_step_limit = manager->stage.render_settings.n_geodesic_step_limit,
-                    .n_isi_bin = manager->stage.color_settings.n_isi_bin,
+                    .target_film_pool_x_resolution = manager->stage.optical_system_settings.x_resolution,
+                    .target_film_pool_y_resolution = manager->stage.optical_system_settings.y_resolution,
+                    .target_n_geodesic_step_limit = manager->stage.render_settings.n_geodesic_step_limit,
+                    .target_n_isi_bin = manager->stage.color_settings.n_isi_bin,
                 },
                 .color_pipeline
                 {
@@ -117,21 +116,19 @@ namespace magik
     static MAGIK_HOST void apply_update_policy(apply_update_policy_t args)
     {
         update_render_framebuffer(args.framebuffer);
-        update_wavefront_buffer(args.wavefront);
+        update_wavefront_state(args.wavefront);
         update_color_pipeline(args.color_pipeline);
     }
 
     struct set_activity_t
     {
         magik_render_manager::activity_t& activity_args;
-        uint32_t stage_x_sample_limit;
 
         static MAGIK_HOST set_activity_t create(magik_render_manager* manager)
         {
             return
             {
                 .activity_args = manager->activity,
-                .stage_x_sample_limit = manager->stage.render_settings.x_sample_limit,
             };
         }
     };
@@ -146,7 +143,7 @@ namespace magik
             return;
         }
         
-        if(args.activity_args.x_sample == args.stage_x_sample_limit)
+        if(false)
         {
             args.activity_args.type = MAGIK_IDLE;
             std::this_thread::sleep_for(std::chrono::milliseconds(100));
@@ -159,7 +156,7 @@ namespace magik
 
     struct compute_wavefront_sample_t
     {
-        wavefront_sample_args_t wavefront_args;
+        wavefront_advance_args_t wavefront_args;
         magik_render_manager::activity_t activity_args;
         magik_render_manager::status_t status_args;
 
@@ -169,8 +166,7 @@ namespace magik
             {
                 .wavefront_args = 
                 {
-                    .wavefront_buffer = manager->wavefront_buffer,
-                    .x_sample = manager->activity.x_sample,
+                    .wavefront_state = manager->wavefront_state,
                     .stage = manager->stage,
                     .color_pipeline = manager->color_pipeline_descriptor,
                     .user_stream = static_cast<cudaStream_t>(manager->cuda_stream)
@@ -187,18 +183,17 @@ namespace magik
 
         if(args.activity_args.type != MAGIK_RENDERING) return;
 
-        wavefront_sample(args.wavefront_args);
+        wavefront_advance(args.wavefront_args);
     }
 
     struct splat_to_renderbuffer_t
     {
-        wavefront_buffer_t& wavefront_buffer;
+        wavefront_state_t& wavefront_state;
         cudaStream_t user_stream;
         magik_render_manager::activity_t m_activity;
         render_settings_t& render_settings;
         color_settings_t& color_settings;
         color_pipeline_descriptor_t& color_pipeline_descriptor;
-        uint32_t x_sample;
         float* d_renderbuffer;
 
         static MAGIK_HOST splat_to_renderbuffer_t create(magik_render_manager* manager)
@@ -214,13 +209,12 @@ namespace magik
 
             return
             {
-                .wavefront_buffer = manager->wavefront_buffer,
+                .wavefront_state = manager->wavefront_state,
                 .user_stream = static_cast<cudaStream_t>(manager->cuda_stream),
                 .m_activity = manager->activity,
                 .render_settings = manager->stage.render_settings,
                 .color_settings = manager->stage.color_settings,
                 .color_pipeline_descriptor = manager->color_pipeline_descriptor,
-                .x_sample = manager->activity.x_sample,
                 .d_renderbuffer = d_ptr,
             };
         }
@@ -230,7 +224,7 @@ namespace magik
     {
         if(args.m_activity.type != MAGIK_RENDERING) return;
 
-        launch_kernel_splat_to_renderbuffer_sync(args.wavefront_buffer, args.user_stream, args.render_settings, args.color_settings, args.color_pipeline_descriptor, args.x_sample, args.d_renderbuffer);
+        launch_kernel_splat_to_renderbuffer_sync(args.wavefront_state, args.user_stream, args.render_settings, args.color_settings, args.color_pipeline_descriptor, args.d_renderbuffer);
     }
 
     struct dispatch_event_buffer_t
@@ -254,7 +248,7 @@ namespace magik
     struct release_t
     {
         render_framebuffer_t& render_framebuffer;
-        device_mem_arena* wavefront_buffer_arena;
+        device_mem_arena* wavefront_state_arena;
         cudaStream_t user_stream;
         cqs_borrow_registry_t& borrow_registry;
 
@@ -263,7 +257,7 @@ namespace magik
             return
             {
                 manager->render_framebuffer,
-                &manager->wavefront_buffer.arena,
+                &manager->wavefront_state.arena,
                 static_cast<cudaStream_t>(manager->cuda_stream),
                 manager->cqs_streams.borrow_registry
             };
@@ -273,7 +267,7 @@ namespace magik
     static MAGIK_HOST void release(release_t args)
     {
         release_render_framebuffer(args.render_framebuffer);
-        release_wavefront_buffer(args.wavefront_buffer_arena, args.user_stream);
+        release_wavefront_state(args.wavefront_state_arena, args.user_stream);
         release_cqs_borrow_registry(args.borrow_registry);
     }
 
@@ -300,9 +294,9 @@ namespace magik
                 manager->performance_statistics.total_borrow_registry_device = sum_memory_usage_by_type<MAGIK_CQS_MEMORY_CUDA_DEVICE>(manager->cqs_streams.borrow_registry);
                 manager->performance_statistics.total_borrow_registry_pinned = sum_memory_usage_by_type<MAGIK_CQS_MEMORY_CUDA_HOST_PINNED>(manager->cqs_streams.borrow_registry);
                 manager->performance_statistics.total_borrow_registry_unified = sum_memory_usage_by_type<MAGIK_CQS_MEMORY_CUDA_UNIFIED>(manager->cqs_streams.borrow_registry);
-                manager->performance_statistics.total_wavefront_ray_pool = manager->wavefront_buffer.total_size_ray_pool;
-                manager->performance_statistics.total_wavefront_film_pool = 0;
-                manager->performance_statistics.total_wavefront_queue_pool = manager->wavefront_buffer.total_size_queue_pool;
+                manager->performance_statistics.total_wavefront_ray_pool = manager->wavefront_state.total_size_ray_pool;
+                manager->performance_statistics.total_wavefront_film_pool = manager->wavefront_state.total_size_film_pool;
+                manager->performance_statistics.total_wavefront_queue_pool = manager->wavefront_state.total_size_queue_pool;
                 manager->performance_statistics.total_render_framebuffer = 0;
             }
 

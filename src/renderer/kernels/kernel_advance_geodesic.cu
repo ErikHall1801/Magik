@@ -28,22 +28,22 @@ namespace magik
         float* d_delta_affine_parameter = nullptr;
         uint32_t* d_n_geodesic_step = nullptr;
 
-        __host__ void create(wavefront_buffer_t& wavefront_buffer)
+        __host__ void create(wavefront_state_t& wavefront_state)
         {
-            d_advance_queue_count = wavefront_buffer.queue_pool.get_count_ptr<advance_A_queue_t>();
-            d_advance_queue_id = wavefront_buffer.queue_pool.get_id_ptr<advance_A_queue_t>();
-            d_intersect_queue_count = wavefront_buffer.queue_pool.get_count_ptr<intersect_queue_t>();
-            d_intersect_queue_id = wavefront_buffer.queue_pool.get_id_ptr<intersect_queue_t>();  
+            d_advance_queue_count = wavefront_state.queue_pool.get_count_ptr<advance_A_queue_t>();
+            d_advance_queue_id = wavefront_state.queue_pool.get_id_ptr<advance_A_queue_t>();
+            d_intersect_queue_count = wavefront_state.queue_pool.get_count_ptr<intersect_queue_t>();
+            d_intersect_queue_id = wavefront_state.queue_pool.get_id_ptr<intersect_queue_t>();  
 
-            d_next_four_position = wavefront_buffer.ray_pool.get<next_four_position_t>();
-            d_next_four_momentum = wavefront_buffer.ray_pool.get<next_four_momentum_t>();
-            d_current_four_position = wavefront_buffer.ray_pool.get<current_four_position_t>();
-            d_current_four_momentum = wavefront_buffer.ray_pool.get<current_four_momentum_t>();
-            d_momentum_derivative_start = wavefront_buffer.ray_pool.get<momentum_derivative_start_t>();
-            d_momentum_derivative_end = wavefront_buffer.ray_pool.get<momentum_derivative_end_t>();
-            d_affine_parameter = wavefront_buffer.ray_pool.get<affine_parameter_t>();
-            d_delta_affine_parameter = wavefront_buffer.ray_pool.get<delta_affine_parameter_t>();
-            d_n_geodesic_step = wavefront_buffer.ray_pool.get<n_geodesic_step_t>(); 
+            d_next_four_position = wavefront_state.ray_pool.get<next_four_position_t>();
+            d_next_four_momentum = wavefront_state.ray_pool.get<next_four_momentum_t>();
+            d_current_four_position = wavefront_state.ray_pool.get<current_four_position_t>();
+            d_current_four_momentum = wavefront_state.ray_pool.get<current_four_momentum_t>();
+            d_momentum_derivative_start = wavefront_state.ray_pool.get<momentum_derivative_start_t>();
+            d_momentum_derivative_end = wavefront_state.ray_pool.get<momentum_derivative_end_t>();
+            d_affine_parameter = wavefront_state.ray_pool.get<affine_parameter_t>();
+            d_delta_affine_parameter = wavefront_state.ray_pool.get<delta_affine_parameter_t>();
+            d_n_geodesic_step = wavefront_state.ray_pool.get<n_geodesic_step_t>(); 
         }
     };
 
@@ -78,13 +78,13 @@ namespace magik
         args.d_intersect_queue_id[slot] = ray_id;
     }
 
-    void launch_kernel_advance_geodesic_async(wavefront_buffer_t& wavefront_buffer, cudaStream_t user_stream, stage_t& stage)
+    void launch_kernel_advance_geodesic_async(wavefront_state_t& wavefront_state, cudaStream_t user_stream, stage_t& stage)
     {
         uint32_t threads_per_block = stage.render_settings.wavefront_threads_per_block;
-        uint32_t n_block = (wavefront_buffer.queue_ceiling + threads_per_block - 1) / threads_per_block;
+        uint32_t n_block = (wavefront_state.queue_ceiling + threads_per_block - 1) / threads_per_block;
 
         kernel_advance_geodesic_args_t args;
-        args.create(wavefront_buffer);
+        args.create(wavefront_state);
         bool time_reversed = true;
 
         bool successful = dispatch_list(supported_metrics{}, stage.relativity_settings.metric_type, [&](auto tag)
@@ -95,8 +95,8 @@ namespace magik
 
         check_cuda_errors(cudaGetLastError());
 
-        wavefront_buffer.queue_pool.store_count_in_history<advance_A_queue_t>(user_stream, wavefront_buffer.iteration, stage.render_settings.n_geodesic_step_limit);
-        wavefront_buffer.queue_pool.zero_count_async<advance_A_queue_t>(user_stream);
+        wavefront_state.queue_pool.store_count_in_history<advance_A_queue_t>(user_stream, wavefront_state.iteration, stage.render_settings.n_geodesic_step_limit);
+        wavefront_state.queue_pool.zero_count_async<advance_A_queue_t>(user_stream);
 
         // Do status 
     }

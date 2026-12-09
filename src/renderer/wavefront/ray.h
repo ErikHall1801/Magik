@@ -43,9 +43,9 @@ namespace magik
             return (x + 255) & ~(255);
         }
 
-        size_t total_bytes(const uint32_t x_resolution, const uint32_t y_resolution, const uint32_t n_geodesic_step_limit)
+        size_t total_bytes(const size_t n_element, const uint32_t n_geodesic_step_limit)
         {
-            size_t bytes_id = align_up((size_t)x_resolution * y_resolution * sizeof(uint32_t));
+            size_t bytes_id = align_up(n_element * sizeof(uint32_t));
             size_t bytes_count = align_up(sizeof(uint32_t));
             size_t bytes_count_history = align_up(sizeof(uint32_t) * n_geodesic_step_limit);
             return sizeof...(T_queue) * (bytes_id + bytes_count + bytes_count_history);
@@ -103,10 +103,10 @@ namespace magik
             std::swap(a.d_id, b.d_id);
         }
 
-        void assign(device_mem_arena* arena, const uint32_t x_resolution, const uint32_t y_resolution, const uint32_t n_geodesic_step_limit)
+        void assign(device_mem_arena* arena, const size_t n_element, const uint32_t n_geodesic_step_limit)
         {
             constexpr size_t n_queue = sizeof...(T_queue);
-            const size_t id_stride = ((size_t)x_resolution * y_resolution + 63) & ~size_t(63);
+            const size_t id_stride = (n_element + 63) & ~size_t(63);
 
             size_t total_size_of_count = n_queue * sizeof(uint32_t);
             size_t total_size_of_count_history = n_queue * sizeof(uint32_t) * (size_t)n_geodesic_step_limit;
@@ -149,6 +149,11 @@ namespace magik
             (push_id(static_cast<T_queue&>(*this)), ...);
         }
     };
+
+    // Info
+    struct pixel_id_t { using type = float; uint32_t n_dimension = 1; };
+
+    struct x_sample_t { using type = uint32_t; uint32_t n_dimension = 1; };
 
     // Spectral 
     struct sensor_wavelength_nm_t { using type = float; uint32_t n_dimension = 1; };
@@ -200,28 +205,26 @@ namespace magik
         R::type* ptr = nullptr;
     };
 
-    template<typename... T> struct ray_pool_t : pool_member_t<T>...
+    template<typename... T> struct soa_pool_t : pool_member_t<T>...
     {
         static constexpr size_t align_up(size_t x)
         {
             return (x + 255) & ~(255);
         }
 
-        template<typename R> size_t raw_bytes(size_t n_pixel) const
+        template<typename R> size_t raw_bytes(size_t n_element) const
         {
-            return n_pixel * static_cast<const pool_member_t<R>&>(*this).n_dimension * sizeof(typename R::type);
+            return n_element * static_cast<const pool_member_t<R>&>(*this).n_dimension * sizeof(typename R::type);
         }
 
-        size_t total_bytes(const uint32_t x_resolution, const uint32_t y_resolution) const
+        size_t total_bytes(size_t n_element) const
         {
-            size_t n_pixel = (size_t)x_resolution * y_resolution;
-            return (align_up(raw_bytes<T>(n_pixel)) + ...);
+            return (align_up(raw_bytes<T>(n_element)) + ...);
         }
 
-        void assign(device_mem_arena* arena, const uint32_t x_resolution, const uint32_t y_resolution)
+        void assign(device_mem_arena* arena, const size_t n_element)
         {
-            size_t n_pixel = (size_t)x_resolution * y_resolution;
-            ((static_cast<pool_member_t<T>&>(*this).ptr = static_cast<typename T::type*>(device_arena_push(arena, raw_bytes<T>(n_pixel)))), ...);
+            ((static_cast<pool_member_t<T>&>(*this).ptr = static_cast<typename T::type*>(device_arena_push(arena, raw_bytes<T>(n_element)))), ...);
         }
 
         template<typename R> typename R::type* get() const
@@ -234,9 +237,9 @@ namespace magik
             static_cast<pool_member_t<R>&>(*this).n_dimension = n_dimension;
         }
 
-        template<typename R> void memset_async(cudaStream_t user_stream, const uint32_t x_resolution, const uint32_t y_resolution, int value)
+        template<typename R> void memset_async(cudaStream_t user_stream, const size_t n_element, int value)
         {
-            size_t memeber_size = (size_t)x_resolution * (size_t)y_resolution * sizeof(typename R::type) * (size_t)R::n_dimension;
+            size_t memeber_size = n_element * sizeof(typename R::type) * (size_t)R::n_dimension;
             check_cuda_errors(cudaMemsetAsync(get<R>(), value, memeber_size, user_stream));
         }
     };

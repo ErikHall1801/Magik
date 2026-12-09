@@ -26,19 +26,19 @@ namespace magik
         contravariant_seed_vectors_t seed_vector;
         vec3f local_proper_velocity;
 
-        __host__ void create(wavefront_buffer_t& wavefront_buffer, stage_t& stage)
+        __host__ void create(wavefront_state_t& wavefront_state, stage_t& stage)
         {
-            d_initial_observer_spatial_direction = wavefront_buffer.ray_pool.get<initial_observer_spatial_direction_t>();
-            d_initial_observer_spatial_position = wavefront_buffer.ray_pool.get<initial_observer_spatial_position_t>();
-            d_current_four_position = wavefront_buffer.ray_pool.get<current_four_position_t>();
-            d_current_four_momentum = wavefront_buffer.ray_pool.get<current_four_momentum_t>();
-            d_next_four_position = wavefront_buffer.ray_pool.get<next_four_position_t>();
-            d_next_four_momentum = wavefront_buffer.ray_pool.get<next_four_momentum_t>();
-            d_initial_four_vector_contraction = wavefront_buffer.ray_pool.get<initial_four_vector_contraction_t>();
-            d_delta_affine_parameter = wavefront_buffer.ray_pool.get<delta_affine_parameter_t>();
+            d_initial_observer_spatial_direction = wavefront_state.ray_pool.get<initial_observer_spatial_direction_t>();
+            d_initial_observer_spatial_position = wavefront_state.ray_pool.get<initial_observer_spatial_position_t>();
+            d_current_four_position = wavefront_state.ray_pool.get<current_four_position_t>();
+            d_current_four_momentum = wavefront_state.ray_pool.get<current_four_momentum_t>();
+            d_next_four_position = wavefront_state.ray_pool.get<next_four_position_t>();
+            d_next_four_momentum = wavefront_state.ray_pool.get<next_four_momentum_t>();
+            d_initial_four_vector_contraction = wavefront_state.ray_pool.get<initial_four_vector_contraction_t>();
+            d_delta_affine_parameter = wavefront_state.ray_pool.get<delta_affine_parameter_t>();
 
-            x_resolution = wavefront_buffer.x_resolution;
-            y_resolution = wavefront_buffer.y_resolution;
+            x_resolution = wavefront_state.film_pool_x_resolution;
+            y_resolution = wavefront_state.film_pool_x_resolution;
 
             vec3f local_basis_x = stage.optical_system_settings.orientation * vec3f{1.0f, 0.0f, 0.0f};
             vec3f local_basis_y = stage.optical_system_settings.orientation * vec3f{0.0f, 1.0f, 0.0f};
@@ -73,13 +73,13 @@ namespace magik
         args.d_delta_affine_parameter[thread_id] = metric<T>::initial_h_step();
     }
 
-    void launch_kernel_generate_initial_conditions_async(wavefront_buffer_t& wavefront_buffer, cudaStream_t user_stream, stage_t& stage)
+    void launch_kernel_generate_initial_conditions_async(wavefront_state_t& wavefront_state, cudaStream_t user_stream, stage_t& stage)
     {
         dim3 threads_per_block = dim3(stage.render_settings.threads_per_block_x, stage.render_settings.threads_per_block_y, 1);
-        dim3 n_block = magik::compute_n_blocks(wavefront_buffer.x_resolution, wavefront_buffer.y_resolution, stage.render_settings.threads_per_block_x, stage.render_settings.threads_per_block_y);
+        dim3 n_block = magik::compute_n_blocks(wavefront_state.film_pool_x_resolution, wavefront_state.film_pool_y_resolution, stage.render_settings.threads_per_block_x, stage.render_settings.threads_per_block_y);
 
         kernel_generate_initial_conditions_args_t args;
-        args.create(wavefront_buffer, stage);
+        args.create(wavefront_state, stage);
         bool time_reversed = true;
 
         bool successful = dispatch_list(supported_metrics{}, stage.relativity_settings.metric_type, [&](auto tag)

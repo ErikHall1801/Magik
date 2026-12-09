@@ -29,16 +29,17 @@ namespace magik
         float shutter_angle;
         uint32_t n_isi_bin;
 
-        __host__ void create(wavefront_buffer_t& wavefront_buffer, stage_t& stage)
+        __host__ void create(wavefront_state_t& wavefront_state, stage_t& stage)
         {
-            d_redistribute_queue_count = wavefront_buffer.queue_pool.get_count_ptr<redistribute_queue_t>();
-            d_redistribute_queue_id = wavefront_buffer.queue_pool.get_id_ptr<redistribute_queue_t>();
-            d_complete_queue_count = wavefront_buffer.queue_pool.get_count_ptr<complete_queue_t>();
-            d_complete_queue_id = wavefront_buffer.queue_pool.get_id_ptr<complete_queue_t>();
-            d_spectral_radiance = wavefront_buffer.ray_pool.get<spectral_radiance_t>();
-            d_throughput = wavefront_buffer.ray_pool.get<throughput_t>();
-            d_intrinsic_spectral_irradiance = wavefront_buffer.ray_pool.get<intrinsic_spectral_irradiance_t>();
-            d_sensor_wavelength_nm = wavefront_buffer.ray_pool.get<sensor_wavelength_nm_t>();
+            d_redistribute_queue_count = wavefront_state.queue_pool.get_count_ptr<redistribute_queue_t>();
+            d_redistribute_queue_id = wavefront_state.queue_pool.get_id_ptr<redistribute_queue_t>();
+            d_complete_queue_count = wavefront_state.queue_pool.get_count_ptr<complete_queue_t>();
+            d_complete_queue_id = wavefront_state.queue_pool.get_id_ptr<complete_queue_t>();
+            d_spectral_radiance = wavefront_state.ray_pool.get<spectral_radiance_t>();
+            d_throughput = wavefront_state.ray_pool.get<throughput_t>();
+            d_sensor_wavelength_nm = wavefront_state.ray_pool.get<sensor_wavelength_nm_t>();
+
+            d_intrinsic_spectral_irradiance = wavefront_state.film_pool.get<intrinsic_spectral_irradiance_t>();
 
             isi_max_wavelength_nm = stage.color_settings.isi_max_wavelength_nm;
             isi_min_wavelength_nm = stage.color_settings.isi_min_wavelength_nm;
@@ -92,18 +93,18 @@ namespace magik
         args.d_complete_queue_id[slot] = ray_id;
     }
 
-    void launch_kernel_redistribute_radiance_async(wavefront_buffer_t& wavefront_buffer, cudaStream_t user_stream, stage_t& stage)
+    void launch_kernel_redistribute_radiance_async(wavefront_state_t& wavefront_state, cudaStream_t user_stream, stage_t& stage)
     {
         uint32_t threads_per_block = stage.render_settings.wavefront_threads_per_block;
-        uint32_t n_block = (wavefront_buffer.queue_ceiling + threads_per_block - 1) / threads_per_block;
+        uint32_t n_block = (wavefront_state.queue_ceiling + threads_per_block - 1) / threads_per_block;
 
         kernel_redistribute_radiance_args_t args;
-        args.create(wavefront_buffer, stage);
+        args.create(wavefront_state, stage);
 
         kernel_redistribute_radiance<<<n_block, threads_per_block, 0, user_stream>>>(args);
         check_cuda_errors(cudaGetLastError());
 
-        wavefront_buffer.queue_pool.store_count_in_history<redistribute_queue_t>(user_stream, wavefront_buffer.iteration, stage.render_settings.n_geodesic_step_limit);
-        wavefront_buffer.queue_pool.zero_count_async<redistribute_queue_t>(user_stream);
+        wavefront_state.queue_pool.store_count_in_history<redistribute_queue_t>(user_stream, wavefront_state.iteration, stage.render_settings.n_geodesic_step_limit);
+        wavefront_state.queue_pool.zero_count_async<redistribute_queue_t>(user_stream);
     }
 }

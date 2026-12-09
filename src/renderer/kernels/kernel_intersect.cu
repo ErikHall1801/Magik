@@ -31,18 +31,18 @@ namespace magik
         float celestial_sphere_radius;
         vec3f observer_origin;
 
-        __host__ void create(wavefront_buffer_t& wavefront_buffer, stage_t& stage)
+        __host__ void create(wavefront_state_t& wavefront_state, stage_t& stage)
         {
-            d_current_four_position = wavefront_buffer.ray_pool.get<current_four_position_t>();
-            d_next_four_position = wavefront_buffer.ray_pool.get<next_four_position_t>();
-            d_hit_matter_slot = wavefront_buffer.ray_pool.get<hit_matter_slot_t>();
-            d_hit_normal = wavefront_buffer.ray_pool.get<hit_normal_t>();
-            d_intersect_queue_count = wavefront_buffer.queue_pool.get_count_ptr<intersect_queue_t>();
-            d_intersect_queue_id = wavefront_buffer.queue_pool.get_id_ptr<intersect_queue_t>();
-            d_advance_queue_A_count = wavefront_buffer.queue_pool.get_count_ptr<advance_A_queue_t>();
-            d_advance_queue_A_id = wavefront_buffer.queue_pool.get_id_ptr<advance_A_queue_t>();
-            d_bxdf_queue_count = wavefront_buffer.queue_pool.get_count_ptr<bxdf_queue_t>();
-            d_bxdf_queue_id = wavefront_buffer.queue_pool.get_id_ptr<bxdf_queue_t>();
+            d_current_four_position = wavefront_state.ray_pool.get<current_four_position_t>();
+            d_next_four_position = wavefront_state.ray_pool.get<next_four_position_t>();
+            d_hit_matter_slot = wavefront_state.ray_pool.get<hit_matter_slot_t>();
+            d_hit_normal = wavefront_state.ray_pool.get<hit_normal_t>();
+            d_intersect_queue_count = wavefront_state.queue_pool.get_count_ptr<intersect_queue_t>();
+            d_intersect_queue_id = wavefront_state.queue_pool.get_id_ptr<intersect_queue_t>();
+            d_advance_queue_A_count = wavefront_state.queue_pool.get_count_ptr<advance_A_queue_t>();
+            d_advance_queue_A_id = wavefront_state.queue_pool.get_id_ptr<advance_A_queue_t>();
+            d_bxdf_queue_count = wavefront_state.queue_pool.get_count_ptr<bxdf_queue_t>();
+            d_bxdf_queue_id = wavefront_state.queue_pool.get_id_ptr<bxdf_queue_t>();
 
             box_min = stage.box_min;
             box_max = stage.box_max;
@@ -138,13 +138,13 @@ namespace magik
         }
     }
 
-    void launch_kernel_intersect_async(wavefront_buffer_t& wavefront_buffer, cudaStream_t user_stream, stage_t& stage)
+    void launch_kernel_intersect_async(wavefront_state_t& wavefront_state, cudaStream_t user_stream, stage_t& stage)
     {
         uint32_t threads_per_block = stage.render_settings.wavefront_threads_per_block;
-        uint32_t n_block = (wavefront_buffer.queue_ceiling + threads_per_block - 1) / threads_per_block;
+        uint32_t n_block = (wavefront_state.queue_ceiling + threads_per_block - 1) / threads_per_block;
 
         kernel_intersect_args_t args;
-        args.create(wavefront_buffer, stage);
+        args.create(wavefront_state, stage);
         bool time_reversed = true;
 
         bool successful = dispatch_list(supported_metrics{}, stage.relativity_settings.metric_type, [&](auto tag)
@@ -155,8 +155,8 @@ namespace magik
 
         check_cuda_errors(cudaGetLastError());
 
-        wavefront_buffer.queue_pool.store_count_in_history<intersect_queue_t>(user_stream, wavefront_buffer.iteration, stage.render_settings.n_geodesic_step_limit);
-        wavefront_buffer.queue_pool.zero_count_async<intersect_queue_t>(user_stream);
+        wavefront_state.queue_pool.store_count_in_history<intersect_queue_t>(user_stream, wavefront_state.iteration, stage.render_settings.n_geodesic_step_limit);
+        wavefront_state.queue_pool.zero_count_async<intersect_queue_t>(user_stream);
 
         // Do status 
     }

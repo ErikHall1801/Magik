@@ -34,13 +34,12 @@ struct magik_render_manager
 
     // Worker only
     magik::stage_t stage;
-    magik::wavefront_buffer_t wavefront_buffer;
+    magik::wavefront_state_t wavefront_state;
     magik::color_pipeline_descriptor_t color_pipeline_descriptor;
 
     struct activity_t
     {
         e_magik_activity_types type;
-        uint32_t x_sample;
     } activity;
 
     struct status_t
@@ -52,7 +51,7 @@ struct magik_render_manager
     struct pending_t
     {
         magik::e_magik_render_framebuffer_update_policy_types framebuffer;
-        magik::e_magik_wavefront_buffer_update_policy_types wavefront;
+        magik::e_magik_wavefront_state_update_policy_types wavefront;
         magik::e_magik_color_pipeline_update_policy_types color_pipeline;
     } pending;
 

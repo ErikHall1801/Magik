@@ -68,7 +68,7 @@ namespace magik
     {
         bool is_swap_ready;
         e_magik_render_framebuffer_update_policy_types& render_framebuffer_update_policy;
-        e_magik_wavefront_buffer_update_policy_types& wavefront_update_policy;
+        e_magik_wavefront_state_update_policy_types& wavefront_update_policy;
         e_magik_color_pipeline_update_policy_types& color_pipeline_update_policy;
 
         e_magik_manager_status_types& status;

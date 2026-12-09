@@ -20,21 +20,21 @@ namespace magik
         uint32_t n_isi_bin;
         float max_wavelength_nm;
         float min_wavelength_nm;
-        uint32_t x_sample;
+        uint32_t* d_x_sample;
 
-        __host__ void create(wavefront_buffer_t& wavefront_buffer, color_settings_t& color_settings, color_pipeline_descriptor_t& host_color_pipeline_descriptor, uint32_t sample, float* d_target_buffer)
+        __host__ void create(wavefront_state_t& wavefront_state, color_settings_t& color_settings, color_pipeline_descriptor_t& host_color_pipeline_descriptor, float* d_target_buffer)
         {
-            x_resolution = wavefront_buffer.x_resolution;
-            y_resolution = wavefront_buffer.y_resolution;
+            x_resolution = wavefront_state.film_pool_x_resolution;
+            y_resolution = wavefront_state.film_pool_y_resolution;
 
-            d_intrinsic_spectral_irradiance = wavefront_buffer.ray_pool.get<intrinsic_spectral_irradiance_t>();
+            d_intrinsic_spectral_irradiance = wavefront_state.film_pool.get<intrinsic_spectral_irradiance_t>();
             d_renderbuffer = d_target_buffer;
             color_pipeline_descriptor = host_color_pipeline_descriptor;
 
             n_isi_bin = color_settings.n_isi_bin;
             max_wavelength_nm = color_settings.isi_max_wavelength_nm;
             min_wavelength_nm = color_settings.isi_min_wavelength_nm;
-            x_sample = sample;
+            d_x_sample = wavefront_state.film_pool.get<x_sample_t>();
         }
     };
 
@@ -49,7 +49,7 @@ namespace magik
         isi_args.ray_id = thread_id;
         isi_args.d_intrinsic_spectral_irradiance = args.d_intrinsic_spectral_irradiance;
         isi_args.isi_to_scene_referred_weights = args.color_pipeline_descriptor.isi_to_scene_referred_weights;
-        isi_args.x_sample = args.x_sample;
+        isi_args.x_sample = args.d_x_sample[thread_id];
 
         vec3f scene_color = intrinsic_spectral_irradiance_to_scene_color(isi_args);
 
@@ -60,15 +60,15 @@ namespace magik
         args.d_renderbuffer[thread_id * 3 + 2] = display_color.z;
     }
 
-    void launch_kernel_splat_to_renderbuffer_sync(wavefront_buffer_t& wavefront_buffer, cudaStream_t user_stream, render_settings_t& render_settings, color_settings_t& color_settings, color_pipeline_descriptor_t& color_pipeline_descriptor, uint32_t x_sample, float* d_renderbuffer)
+    void launch_kernel_splat_to_renderbuffer_sync(wavefront_state_t& wavefront_state, cudaStream_t user_stream, render_settings_t& render_settings, color_settings_t& color_settings, color_pipeline_descriptor_t& color_pipeline_descriptor, float* d_renderbuffer)
     {
         if(!d_renderbuffer) return;
 
         dim3 threads_per_block = dim3(render_settings.threads_per_block_x, render_settings.threads_per_block_y, 1);
-        dim3 n_block = magik::compute_n_blocks(wavefront_buffer.x_resolution, wavefront_buffer.y_resolution, render_settings.threads_per_block_x, render_settings.threads_per_block_y);
+        dim3 n_block = magik::compute_n_blocks(wavefront_state.film_pool_x_resolution, wavefront_state.film_pool_y_resolution, render_settings.threads_per_block_x, render_settings.threads_per_block_y);
 
         kernel_splat_to_renderbuffer_t args;
-        args.create(wavefront_buffer, color_settings, color_pipeline_descriptor, x_sample, d_renderbuffer);
+        args.create(wavefront_state, color_settings, color_pipeline_descriptor, d_renderbuffer);
 
         check_cuda_errors(cudaStreamSynchronize(user_stream));
 

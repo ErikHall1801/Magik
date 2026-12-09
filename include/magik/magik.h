@@ -1041,12 +1041,12 @@ typedef struct MAGIK_ALIGN8 magik_command_set_n_reflected_limit_t
     uint32_t n_reflected_limit; // Recommended value: 9
 } magik_command_set_n_reflected_limit_t; 
 
-typedef struct MAGIK_ALIGN8 magik_command_set_x_sample_limit_min_max_t
+typedef struct MAGIK_ALIGN8 magik_command_set_x_sample_min_max_t
 {
     magik_command_header_t header;
     uint32_t min;
     uint32_t max;
-} magik_command_set_x_sample_limit_min_max_t;
+} magik_command_set_x_sample_min_max_t;
 
 typedef struct MAGIK_ALIGN8 magik_command_set_noise_threshold_t
 {
@@ -1069,7 +1069,7 @@ typedef struct MAGIK_ALIGN8 magik_command_set_noise_test_interval_t
 typedef struct MAGIK_ALIGN8 magik_command_set_refill_threshold_t
 {
     magik_command_header_t header;
-    uint32_t threshold;
+    float threshold;
 } magik_command_set_refill_threshold_t;
 
 typedef struct MAGIK_ALIGN8 magik_command_set_sort_entropy_threshold_t
