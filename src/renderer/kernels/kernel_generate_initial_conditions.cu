@@ -48,7 +48,7 @@ namespace magik
             d_advance_A_queue_count = wavefront_state.queue_pool.get_count_ptr<advance_A_queue_t>();
 
             x_resolution = wavefront_state.film_pool_x_resolution;
-            y_resolution = wavefront_state.film_pool_x_resolution;
+            y_resolution = wavefront_state.film_pool_y_resolution;
 
             vec3f local_basis_x = stage.optical_system_settings.orientation * vec3f{1.0f, 0.0f, 0.0f};
             vec3f local_basis_y = stage.optical_system_settings.orientation * vec3f{0.0f, 1.0f, 0.0f};

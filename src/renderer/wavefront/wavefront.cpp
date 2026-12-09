@@ -35,8 +35,8 @@ namespace magik
         total_size_bytes += align_up(total_size_queue_pool + total_size_ray_pool + total_size_film_pool + sizeof(unsigned long long));
 
         wavefront_state.arena = device_arena_create_async(user_stream, total_size_bytes);
-        wavefront_state.queue_pool.assign(&wavefront_state.arena, n_element);
-        wavefront_state.ray_pool.assign(&wavefront_state.arena, n_element);
+        wavefront_state.queue_pool.assign(&wavefront_state.arena, wavefront_state.ray_pool_capacity);
+        wavefront_state.ray_pool.assign(&wavefront_state.arena, wavefront_state.ray_pool_capacity);
         wavefront_state.film_pool.assign(&wavefront_state.arena, n_element);
         wavefront_state.d_n_work_item_issued = (unsigned long long*)device_arena_push(&wavefront_state.arena, sizeof(unsigned long long));
         wavefront_state.total_size_queue_pool = total_size_queue_pool;
@@ -52,7 +52,6 @@ namespace magik
 
         wavefront_state.queue_pool.reset_all_counts(user_stream);
         wavefront_state.queue_pool.set_count_async<work_queue_t>(n_element, user_stream);
-        wavefront_state.queue_pool.set_count_async<lens_queue_t>(n_element, user_stream);
         wavefront_state.iteration = 0;
         wavefront_state.queue_ceiling = n_element;
 
@@ -136,7 +135,11 @@ namespace magik
             args.wavefront_state.iteration++;
         }
 
-        is_work_done_sync(&args.wavefront_state.queue_ceiling, args.wavefront_state.queue_pool.get_count_ptr<advance_A_queue_t>(), args.user_stream);
+        args.wavefront_state.queue_ceiling = args.stage.render_settings.ray_pool_capacity;
+
+        args.wavefront_state.queue_pool.zero_count_async<complete_queue_t>(args.user_stream);
+
+        // is_work_done_sync(&args.wavefront_state.queue_ceiling, args.wavefront_state.queue_pool.get_count_ptr<advance_A_queue_t>(), args.user_stream);
     }
 
     void release_wavefront_state(device_mem_arena* wavefront_state_arena, cudaStream_t user_stream)

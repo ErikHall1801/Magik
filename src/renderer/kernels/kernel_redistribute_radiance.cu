@@ -17,6 +17,8 @@ namespace magik
         float* d_throughput = nullptr;
         float* d_intrinsic_spectral_irradiance = nullptr;
         float* d_sensor_wavelength_nm = nullptr;
+        uint32_t* d_pixel_id = nullptr;
+        uint32_t* d_x_sample = nullptr;
 
         float isi_max_wavelength_nm;
         float isi_min_wavelength_nm;
@@ -38,6 +40,8 @@ namespace magik
             d_spectral_radiance = wavefront_state.ray_pool.get<spectral_radiance_t>();
             d_throughput = wavefront_state.ray_pool.get<throughput_t>();
             d_sensor_wavelength_nm = wavefront_state.ray_pool.get<sensor_wavelength_nm_t>();
+            d_pixel_id = wavefront_state.ray_pool.get<pixel_id_t>();
+            d_x_sample = wavefront_state.film_pool.get<x_sample_t>();
 
             d_intrinsic_spectral_irradiance = wavefront_state.film_pool.get<intrinsic_spectral_irradiance_t>();
 
@@ -69,7 +73,7 @@ namespace magik
             float sensor_width_mm = args.sensor_resolution_x * inv_b;
             float sensor_height_mm = args.sensor_resolution_y * inv_b;
             float sensor_wavelength_nm = args.d_sensor_wavelength_nm[ray_id];
-            size_t spectral_irradiance_id = (size_t)ray_id * args.n_isi_bin;
+            size_t spectral_irradiance_id = args.d_pixel_id[ray_id] * args.n_isi_bin;
 
             float wavelength_range_in_bin_nm = (args.isi_max_wavelength_nm - args.isi_min_wavelength_nm) / static_cast<float>(args.n_isi_bin);
             float x1 = args.isi_min_wavelength_nm;
@@ -89,6 +93,7 @@ namespace magik
             }
         }
 
+        args.d_x_sample[ray_id]++;
         uint32_t slot = atomicAdd(args.d_complete_queue_count, 1);
         args.d_complete_queue_id[slot] = ray_id;
     }

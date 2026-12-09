@@ -64,7 +64,7 @@ namespace magik
         if(queue_index >= *args.d_lens_queue_count) return;
 
         uint32_t ray_id = args.d_lens_queue_id[queue_index];
-        uint32_t pixel_id = args.d_pixel_id[queue_index];
+        uint32_t pixel_id = args.d_pixel_id[ray_id];
 
         // Logic for making the ray dir and orig. 
         vec3f ray_dir, ray_orig;
