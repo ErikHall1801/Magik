@@ -129,7 +129,6 @@ namespace magik
 
         check_cuda_errors(cudaGetLastError());
 
-        wavefront_state.queue_pool.store_count_in_history<bxdf_queue_t>(user_stream, wavefront_state.iteration, stage.render_settings.n_geodesic_step_limit);
         wavefront_state.queue_pool.zero_count_async<bxdf_queue_t>(user_stream);
 
         // DO status

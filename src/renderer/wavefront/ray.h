@@ -12,9 +12,14 @@ namespace magik
     struct ray_queue_base_t 
     {
         uint32_t* d_count = nullptr; 
-        uint32_t* d_count_history = nullptr; 
         uint32_t* d_id = nullptr; 
     };
+
+    struct work_queue_t : ray_queue_base_t {};
+
+    struct lens_queue_t : ray_queue_base_t {};
+
+    struct initial_conditions_queue_t : ray_queue_base_t {};
 
     struct advance_A_queue_t : ray_queue_base_t {};
 
@@ -31,11 +36,9 @@ namespace magik
     template<typename... T_queue> struct queue_pool_t : T_queue...
     {
         uint32_t* d_count_base = nullptr;
-        uint32_t* d_count_history_base = nullptr;
         uint32_t* d_id_base = nullptr;
 
         size_t size_of_d_count_block = 0;
-        size_t size_of_d_count_history_block = 0;
         size_t size_of_d_id_block = 0;
 
         static constexpr size_t align_up(size_t x)
@@ -43,12 +46,11 @@ namespace magik
             return (x + 255) & ~(255);
         }
 
-        size_t total_bytes(const size_t n_element, const uint32_t n_geodesic_step_limit)
+        size_t total_bytes(const size_t n_element)
         {
             size_t bytes_id = align_up(n_element * sizeof(uint32_t));
             size_t bytes_count = align_up(sizeof(uint32_t));
-            size_t bytes_count_history = align_up(sizeof(uint32_t) * n_geodesic_step_limit);
-            return sizeof...(T_queue) * (bytes_id + bytes_count + bytes_count_history);
+            return sizeof...(T_queue) * (bytes_id + bytes_count);
         }
 
         template<typename Q> uint32_t* get_count_ptr()
@@ -59,20 +61,6 @@ namespace magik
         template<typename Q> uint32_t* get_id_ptr()
         {
             return static_cast<const Q&>(*this).d_id;
-        }
-
-        template<typename Q> uint32_t* get_count_history_ptr()
-        {
-            return static_cast<const Q&>(*this).d_count_history;
-        }
-
-        template<typename Q> void store_count_in_history(cudaStream_t user_stream, uint32_t n_iteration, uint32_t n_geodesic_step_limit)
-        {
-            if(n_iteration > n_geodesic_step_limit) return; // Big error
-
-            uint32_t* dst = this->get_count_history_ptr<Q>() + n_iteration;
-            uint32_t* src = this->get_count_ptr<Q>();
-            check_cuda_errors(cudaMemcpyAsync(dst, src, sizeof(uint32_t), cudaMemcpyDeviceToDevice, user_stream));
         }
 
         template<typename Q> void zero_count_async(cudaStream_t user_stream)
@@ -90,11 +78,6 @@ namespace magik
             check_cuda_errors(cudaMemsetAsync(d_count_base, 0, size_of_d_count_block, user_stream));
         }
 
-        void reset_all_count_histories(cudaStream_t user_stream, uint32_t n_geodesic_step_limit)
-        {
-            check_cuda_errors(cudaMemsetAsync(d_count_history_base, 0, size_of_d_count_history_block, user_stream));
-        }
-
         void swap_advance_queues()
         {
             auto& a = static_cast<advance_A_queue_t&>(*this);
@@ -103,25 +86,21 @@ namespace magik
             std::swap(a.d_id, b.d_id);
         }
 
-        void assign(device_mem_arena* arena, const size_t n_element, const uint32_t n_geodesic_step_limit)
+        void assign(device_mem_arena* arena, const size_t n_element)
         {
             constexpr size_t n_queue = sizeof...(T_queue);
             const size_t id_stride = (n_element + 63) & ~size_t(63);
 
             size_t total_size_of_count = n_queue * sizeof(uint32_t);
-            size_t total_size_of_count_history = n_queue * sizeof(uint32_t) * (size_t)n_geodesic_step_limit;
             size_t total_size_of_id = n_queue * id_stride * sizeof(uint32_t);
 
             size_of_d_count_block = total_size_of_count;
-            size_of_d_count_history_block = total_size_of_count_history;
             size_of_d_id_block = total_size_of_id;
 
             uint32_t* d_count_base_ptr = static_cast<uint32_t*>(device_arena_push(arena, total_size_of_count));
-            uint32_t* d_count_history_base_ptr = static_cast<uint32_t*>(device_arena_push(arena, total_size_of_count_history));
             uint32_t* d_id_base_ptr = static_cast<uint32_t*>(device_arena_push(arena, total_size_of_id));
 
             d_count_base = d_count_base_ptr;
-            d_count_history_base = d_count_history_base_ptr;
             d_id_base = d_id_base_ptr;
 
             size_t i_push_count = 0;
@@ -131,14 +110,6 @@ namespace magik
                 i_push_count++;
             };
             (push_count(static_cast<T_queue&>(*this)), ...);
-
-            size_t i_push_count_history = 0;
-            auto push_count_history = [&](ray_queue_base_t& q)
-            {
-                q.d_count_history = d_count_history_base_ptr + i_push_count_history * (size_t)n_geodesic_step_limit;
-                i_push_count_history++;
-            };
-            (push_count_history(static_cast<T_queue&>(*this)), ...);
 
             size_t i_push_id = 0;
             auto push_id = [&](ray_queue_base_t& q)
@@ -151,7 +122,7 @@ namespace magik
     };
 
     // Info
-    struct pixel_id_t { using type = float; uint32_t n_dimension = 1; };
+    struct pixel_id_t { using type = uint32_t; uint32_t n_dimension = 1; };
 
     struct x_sample_t { using type = uint32_t; uint32_t n_dimension = 1; };
 

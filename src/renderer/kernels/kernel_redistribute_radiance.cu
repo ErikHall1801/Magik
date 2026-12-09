@@ -104,7 +104,6 @@ namespace magik
         kernel_redistribute_radiance<<<n_block, threads_per_block, 0, user_stream>>>(args);
         check_cuda_errors(cudaGetLastError());
 
-        wavefront_state.queue_pool.store_count_in_history<redistribute_queue_t>(user_stream, wavefront_state.iteration, stage.render_settings.n_geodesic_step_limit);
         wavefront_state.queue_pool.zero_count_async<redistribute_queue_t>(user_stream);
     }
 }

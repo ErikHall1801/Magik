@@ -9,7 +9,7 @@
 
 namespace magik
 {
-    using queue_pool_layout = queue_pool_t<advance_A_queue_t, advance_B_queue_t, intersect_queue_t, bxdf_queue_t, redistribute_queue_t, complete_queue_t>;
+    using queue_pool_layout = queue_pool_t<work_queue_t, lens_queue_t, initial_conditions_queue_t, advance_A_queue_t, advance_B_queue_t, intersect_queue_t, bxdf_queue_t, redistribute_queue_t, complete_queue_t>;
 
     using ray_pool_layout = soa_pool_t<pixel_id_t, sensor_wavelength_nm_t, throughput_t, spectral_radiance_t, random_device_t, initial_observer_spatial_direction_t, initial_observer_spatial_position_t, initial_four_vector_contraction_t, affine_parameter_t, delta_affine_parameter_t, current_four_position_t, current_four_momentum_t, next_four_position_t, next_four_momentum_t, momentum_derivative_start_t, momentum_derivative_end_t, hit_matter_slot_t, hit_normal_t, n_geodesic_step_t, n_reflected_t>;
 
@@ -20,14 +20,13 @@ namespace magik
         MAGIK_WAVEFRONT_UPDATE_POLICY_NONE = 0,
         MAGIK_WAVEFRONT_UPDATE_POLICY_RESET = 1,
         MAGIK_WAVEFRONT_UPDATE_POLICY_REALLOC = 2,
-    } e_magik_wavefront_state_update_policy_types;
+    } e_magik_wavefront_state_update_policy_types; 
 
     struct wavefront_state_t
     {
         uint32_t film_pool_x_resolution = 0;
         uint32_t film_pool_y_resolution = 0;
         uint32_t n_isi_bin = 0;
-        uint32_t n_geodesic_step_limit = 0;
         uint32_t ray_pool_capacity = 0;
 
         uint32_t queue_ceiling = 0;
@@ -41,6 +40,7 @@ namespace magik
         queue_pool_layout queue_pool;
         ray_pool_layout ray_pool;
         film_pool_layout film_pool;
+        unsigned long long* d_n_work_item_issued;
     };
 
     struct update_wavefront_state_t
@@ -49,10 +49,10 @@ namespace magik
 
         wavefront_state_t& wavefront_state;
         cudaStream_t user_stream;
+        render_settings_t& render_settings;
 
         uint32_t target_film_pool_x_resolution;
         uint32_t target_film_pool_y_resolution;
-        uint32_t target_n_geodesic_step_limit;
         uint32_t target_n_isi_bin;
         uint32_t target_ray_pool_capacity;
     };

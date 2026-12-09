@@ -6,44 +6,16 @@
 #include "kernel_intersect.cuh"
 #include "kernel_bxdf.cuh"
 #include "kernel_enforce_ray_limits.cuh"
-#include "kernel_initialize_random_device.cuh"
 #include "kernel_redistribute_radiance.cuh" 
+#include "utility_kernels.cuh"
 
 namespace magik
 {
-    static void is_work_done_sync(bool* working, uint32_t* queue_ceiling, uint32_t* advance_d_count, cudaStream_t user_stream)
+    static void is_work_done_sync(uint32_t* queue_ceiling, uint32_t* advance_d_count, cudaStream_t user_stream)
     {
         check_cuda_errors(cudaMemcpyAsync(queue_ceiling, advance_d_count, sizeof(uint32_t), cudaMemcpyDeviceToHost, user_stream));
         check_cuda_errors(cudaStreamSynchronize(user_stream));
         check_cuda_errors(cudaGetLastError());
-
-        if(*queue_ceiling == 0)
-        {
-            *working = false;
-        }
-        else
-        {
-            *working = true;
-        }
-    }
-
-    static void prepare_wavefront_state_async(wavefront_state_t& wavefront_state, cudaStream_t user_stream)
-    {
-        wavefront_state.queue_pool.reset_all_counts(user_stream);
-        wavefront_state.queue_pool.reset_all_count_histories(user_stream, wavefront_state.n_geodesic_step_limit);
-
-        size_t n_element = size_t(wavefront_state.film_pool_x_resolution) * size_t(wavefront_state.film_pool_y_resolution);
-        wavefront_state.ray_pool.memset_async<spectral_radiance_t>(static_cast<cudaStream_t>(user_stream), n_element, 0x0);
-        wavefront_state.ray_pool.memset_async<initial_four_vector_contraction_t>(static_cast<cudaStream_t>(user_stream), n_element, 0x0);
-        wavefront_state.ray_pool.memset_async<affine_parameter_t>(static_cast<cudaStream_t>(user_stream), n_element, 0x0);
-        wavefront_state.ray_pool.memset_async<delta_affine_parameter_t>(static_cast<cudaStream_t>(user_stream), n_element, 0x0);
-        wavefront_state.ray_pool.memset_async<n_geodesic_step_t>(static_cast<cudaStream_t>(user_stream), n_element, 0x0);
-        wavefront_state.ray_pool.memset_async<n_reflected_t>(static_cast<cudaStream_t>(user_stream), n_element, 0x0);
-
-        wavefront_state.queue_pool.set_count_async<advance_A_queue_t>(n_element, user_stream);
-        wavefront_state.queue_ceiling = n_element;
-
-        wavefront_state.iteration = 0;
     }
 
     static void allocate_wavefront_state_async(wavefront_state_t& wavefront_state, cudaStream_t user_stream)
@@ -57,43 +29,58 @@ namespace magik
 
         size_t n_element = size_t(wavefront_state.film_pool_x_resolution) * size_t(wavefront_state.film_pool_y_resolution);
         size_t total_size_bytes = 0;
-        size_t total_size_queue_pool = wavefront_state.queue_pool.total_bytes(n_element, wavefront_state.n_geodesic_step_limit);
+        size_t total_size_queue_pool = wavefront_state.queue_pool.total_bytes(n_element);
         size_t total_size_ray_pool = wavefront_state.ray_pool.total_bytes(n_element);
         size_t total_size_film_pool = wavefront_state.film_pool.total_bytes(n_element);
-        total_size_bytes += align_up(total_size_queue_pool + total_size_ray_pool + total_size_film_pool);
+        total_size_bytes += align_up(total_size_queue_pool + total_size_ray_pool + total_size_film_pool + sizeof(unsigned long long));
 
         wavefront_state.arena = device_arena_create_async(user_stream, total_size_bytes);
-        wavefront_state.queue_pool.assign(&wavefront_state.arena, n_element, wavefront_state.n_geodesic_step_limit);
+        wavefront_state.queue_pool.assign(&wavefront_state.arena, n_element);
         wavefront_state.ray_pool.assign(&wavefront_state.arena, n_element);
+        wavefront_state.film_pool.assign(&wavefront_state.arena, n_element);
+        wavefront_state.d_n_work_item_issued = (unsigned long long*)device_arena_push(&wavefront_state.arena, sizeof(unsigned long long));
         wavefront_state.total_size_queue_pool = total_size_queue_pool;
         wavefront_state.total_size_ray_pool = total_size_ray_pool;
+        wavefront_state.total_size_film_pool = total_size_film_pool;
 
         check_cuda_errors(cudaMemsetAsync(wavefront_state.arena.d_base, 0x0, total_size_bytes, user_stream));
     }
 
-    static void reset_wavefront_state_progress_async(wavefront_state_t& wavefront_state, cudaStream_t user_stream)
+    static void reset_wavefront_state_async(wavefront_state_t& wavefront_state, cudaStream_t user_stream, render_settings_t& render_settings)
     {
         size_t n_element = size_t(wavefront_state.film_pool_x_resolution) * size_t(wavefront_state.film_pool_y_resolution);
+
+        wavefront_state.queue_pool.reset_all_counts(user_stream);
+        wavefront_state.queue_pool.set_count_async<work_queue_t>(n_element, user_stream);
+        wavefront_state.queue_pool.set_count_async<lens_queue_t>(n_element, user_stream);
+        wavefront_state.iteration = 0;
+        wavefront_state.queue_ceiling = n_element;
+
+        wavefront_state.ray_pool.memset_async<spectral_radiance_t>(static_cast<cudaStream_t>(user_stream), n_element, 0x0);
+        wavefront_state.ray_pool.memset_async<initial_four_vector_contraction_t>(static_cast<cudaStream_t>(user_stream), n_element, 0x0);
+        wavefront_state.ray_pool.memset_async<affine_parameter_t>(static_cast<cudaStream_t>(user_stream), n_element, 0x0);
+        wavefront_state.ray_pool.memset_async<delta_affine_parameter_t>(static_cast<cudaStream_t>(user_stream), n_element, 0x0);
+        wavefront_state.ray_pool.memset_async<n_geodesic_step_t>(static_cast<cudaStream_t>(user_stream), n_element, 0x0);
+        wavefront_state.ray_pool.memset_async<n_reflected_t>(static_cast<cudaStream_t>(user_stream), n_element, 0x0);
         wavefront_state.ray_pool.memset_async<sensor_wavelength_nm_t>(user_stream, n_element, 0x0);
         wavefront_state.ray_pool.memset_async<throughput_t>(user_stream, n_element, 0x0);
-        wavefront_state.ray_pool.memset_async<spectral_radiance_t>(user_stream, n_element, 0x0);
+        check_cuda_errors(cudaMemsetAsync(wavefront_state.d_n_work_item_issued, 0x0, sizeof(unsigned long long), user_stream));
 
         wavefront_state.film_pool.memset_async<intrinsic_spectral_irradiance_t>(user_stream, n_element, 0x0);
         wavefront_state.film_pool.memset_async<x_sample_t>(user_stream, n_element, 0x0);
+
+        launch_kernel_generate_work_queue_temp(wavefront_state, user_stream, render_settings);
     }
 
-    static void realloc_wavefront_state(wavefront_state_t& wavefront_state, cudaStream_t user_stream, uint32_t x_resolution_target, uint32_t y_resolution_target, uint32_t n_isi_bin, uint32_t n_geodesic_step_limit)
+    static void realloc_wavefront_state(wavefront_state_t& wavefront_state, cudaStream_t user_stream, render_settings_t& render_settings, uint32_t x_resolution_target, uint32_t y_resolution_target, uint32_t n_isi_bin)
     {
         wavefront_state.film_pool_x_resolution = x_resolution_target;
         wavefront_state.film_pool_y_resolution = y_resolution_target;
         wavefront_state.n_isi_bin = n_isi_bin;
-        wavefront_state.n_geodesic_step_limit = n_geodesic_step_limit;
 
         release_wavefront_state(&wavefront_state.arena, user_stream);
         allocate_wavefront_state_async(wavefront_state, user_stream);
-        reset_wavefront_state_progress_async(wavefront_state, user_stream);
-
-        launch_kernel_initialize_random_device_async(wavefront_state, user_stream);
+        reset_wavefront_state_async(wavefront_state, user_stream, render_settings);
 
         check_cuda_errors(cudaStreamSynchronize(user_stream));
         check_cuda_errors(cudaGetLastError());
@@ -110,13 +97,13 @@ namespace magik
 
             case MAGIK_WAVEFRONT_UPDATE_POLICY_RESET:
             {
-                reset_wavefront_state_progress_async(args.wavefront_state, args.user_stream);
+                reset_wavefront_state_async(args.wavefront_state, args.user_stream, args.render_settings);
                 break;
             }
 
             case MAGIK_WAVEFRONT_UPDATE_POLICY_REALLOC:
             {
-                realloc_wavefront_state(args.wavefront_state, args.user_stream, args.target_film_pool_x_resolution, args.target_film_pool_y_resolution, args.target_n_isi_bin, args.target_n_geodesic_step_limit);
+                realloc_wavefront_state(args.wavefront_state, args.user_stream, args.render_settings, args.target_film_pool_x_resolution, args.target_film_pool_y_resolution, args.target_n_isi_bin);
                 break;
             }
         }
@@ -126,25 +113,15 @@ namespace magik
 
     void wavefront_advance(wavefront_advance_args_t args)
     {
-        bool working = true;
-
-        prepare_wavefront_state_async(args.wavefront_state, args.user_stream);
-
-        launch_kernel_generate_thin_lens_ray_async(args.wavefront_state, args.user_stream, args.stage, args.color_pipeline);
-
-        launch_kernel_generate_initial_conditions_async(args.wavefront_state, args.user_stream, args.stage);
-
-        while(working)
+        for(uint32_t i = 0; i < 8; i++)
         {
+            launch_kernel_assign_from_work_queue(args.wavefront_state, args.user_stream, args.stage.render_settings);
+
+            launch_kernel_generate_thin_lens_ray_async(args.wavefront_state, args.user_stream, args.stage, args.color_pipeline);
+
+            launch_kernel_generate_initial_conditions_async(args.wavefront_state, args.user_stream, args.stage);
+
             launch_kernel_advance_geodesic_async(args.wavefront_state, args.user_stream, args.stage);
-
-            // launch_kernel_intersect_tlas_affine_async
-
-            // launch_kernel_intersect_tlas_hermite_async
-
-            // launch_kernel_intersect_blas_affine_async
-
-            // launch_kernel_intersect_blas_hermite_async
 
             launch_kernel_intersect_async(args.wavefront_state, args.user_stream, args.stage);
 
@@ -156,10 +133,10 @@ namespace magik
 
             args.wavefront_state.queue_pool.swap_advance_queues();
 
-            is_work_done_sync(&working, &args.wavefront_state.queue_ceiling, args.wavefront_state.queue_pool.get_count_ptr<advance_A_queue_t>(), args.user_stream);
-
-            args.wavefront_state.iteration++; // This is safe despite the Async kernels for two reasons. 1. The sync point is above us; 2. When a kernel is launched all arguments are captured. 
+            args.wavefront_state.iteration++;
         }
+
+        is_work_done_sync(&args.wavefront_state.queue_ceiling, args.wavefront_state.queue_pool.get_count_ptr<advance_A_queue_t>(), args.user_stream);
     }
 
     void release_wavefront_state(device_mem_arena* wavefront_state_arena, cudaStream_t user_stream)

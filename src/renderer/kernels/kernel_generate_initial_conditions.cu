@@ -21,6 +21,11 @@ namespace magik
         float* d_initial_four_vector_contraction = nullptr;
         float* d_delta_affine_parameter = nullptr;
 
+        uint32_t* d_initial_conditions_queue_id = nullptr;
+        uint32_t* d_initial_conditions_queue_count = nullptr;
+        uint32_t* d_advance_A_queue_id = nullptr;
+        uint32_t* d_advance_A_queue_count = nullptr;
+
         uint32_t x_resolution;
         uint32_t y_resolution;
         contravariant_seed_vectors_t seed_vector;
@@ -36,6 +41,11 @@ namespace magik
             d_next_four_momentum = wavefront_state.ray_pool.get<next_four_momentum_t>();
             d_initial_four_vector_contraction = wavefront_state.ray_pool.get<initial_four_vector_contraction_t>();
             d_delta_affine_parameter = wavefront_state.ray_pool.get<delta_affine_parameter_t>();
+
+            d_initial_conditions_queue_id = wavefront_state.queue_pool.get_id_ptr<initial_conditions_queue_t>();
+            d_initial_conditions_queue_count = wavefront_state.queue_pool.get_count_ptr<initial_conditions_queue_t>();
+            d_advance_A_queue_id = wavefront_state.queue_pool.get_id_ptr<advance_A_queue_t>();
+            d_advance_A_queue_count = wavefront_state.queue_pool.get_count_ptr<advance_A_queue_t>();
 
             x_resolution = wavefront_state.film_pool_x_resolution;
             y_resolution = wavefront_state.film_pool_x_resolution;
@@ -53,30 +63,33 @@ namespace magik
 
     template<e_magik_spacetime_metric_types T> static __global__ void kernel_generate_initial_conditions(typename metric<T>::params_t metric_parameters, kernel_generate_initial_conditions_args_t args)
     {
-        if(!magik::is_valid_thread(args.x_resolution, args.y_resolution)) return;
+        uint32_t queue_index = blockIdx.x * blockDim.x + threadIdx.x;
+        if(queue_index >= *args.d_initial_conditions_queue_count) return;
+        uint32_t ray_id = args.d_initial_conditions_queue_id[queue_index];
 
-        uint32_t thread_id = magik::get_n_dimensional_thread_id(args.x_resolution, 1);
-
-        vec4f observer_three_direction = args.d_initial_observer_spatial_direction[thread_id];
-        vec4f observer_three_position = args.d_initial_observer_spatial_position[thread_id];
+        vec4f observer_three_direction = args.d_initial_observer_spatial_direction[ray_id];
+        vec4f observer_three_position = args.d_initial_observer_spatial_position[ray_id];
 
         float m_length_scale = metric<T>::length_scale(metric_parameters);
         vec4f initial_four_position = convert_si_position_to_dimensionless_coordinate_system(observer_three_position, 1.0f, m_length_scale, m_length_scale/magik::speed_of_light);
         vec4f four_velocity = rest_frame_four_velocity<T>(initial_four_position, contravariant_seed_vectors_t{}, args.local_proper_velocity/magik::speed_of_light, metric_parameters);
         vec4f initial_four_momentum = rest_frame_direction_to_global_four_momentum<T>(initial_four_position, args.seed_vector, vec3f{observer_three_direction.x, observer_three_direction.y, observer_three_direction.z}/m_length_scale, four_velocity, 0.0f, metric_parameters);
 
-        args.d_current_four_position[thread_id] = initial_four_position;
-        args.d_current_four_momentum[thread_id] = initial_four_momentum;
-        args.d_next_four_position[thread_id] = initial_four_position;
-        args.d_next_four_momentum[thread_id] = initial_four_momentum;
-        args.d_initial_four_vector_contraction[thread_id] = vector_dot_product(four_velocity, initial_four_momentum);
-        args.d_delta_affine_parameter[thread_id] = metric<T>::initial_h_step();
+        args.d_current_four_position[ray_id] = initial_four_position;
+        args.d_current_four_momentum[ray_id] = initial_four_momentum;
+        args.d_next_four_position[ray_id] = initial_four_position;
+        args.d_next_four_momentum[ray_id] = initial_four_momentum;
+        args.d_initial_four_vector_contraction[ray_id] = vector_dot_product(four_velocity, initial_four_momentum);
+        args.d_delta_affine_parameter[ray_id] = metric<T>::initial_h_step();
+
+        uint32_t slot = atomicAdd(args.d_advance_A_queue_count, 1);
+        args.d_advance_A_queue_id[slot] = ray_id;
     }
 
     void launch_kernel_generate_initial_conditions_async(wavefront_state_t& wavefront_state, cudaStream_t user_stream, stage_t& stage)
     {
-        dim3 threads_per_block = dim3(stage.render_settings.threads_per_block_x, stage.render_settings.threads_per_block_y, 1);
-        dim3 n_block = magik::compute_n_blocks(wavefront_state.film_pool_x_resolution, wavefront_state.film_pool_y_resolution, stage.render_settings.threads_per_block_x, stage.render_settings.threads_per_block_y);
+        uint32_t threads_per_block = stage.render_settings.wavefront_threads_per_block;
+        uint32_t n_block = (wavefront_state.queue_ceiling + threads_per_block - 1) / threads_per_block;
 
         kernel_generate_initial_conditions_args_t args;
         args.create(wavefront_state, stage);
@@ -89,7 +102,6 @@ namespace magik
         });
 
         check_cuda_errors(cudaGetLastError());
-
-        // Do status update 
+        wavefront_state.queue_pool.zero_count_async<initial_conditions_queue_t>(user_stream);
     }
 }

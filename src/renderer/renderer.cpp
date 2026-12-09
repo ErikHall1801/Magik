@@ -85,7 +85,7 @@ namespace magik
         static MAGIK_HOST apply_update_policy_t create(magik_render_manager* manager)
         {
             return
-            {
+            { 
                 .framebuffer =
                 {
                     .update_policy = manager->pending.framebuffer,
@@ -98,10 +98,11 @@ namespace magik
                     .update_policy = manager->pending.wavefront,
                     .wavefront_state = manager->wavefront_state,
                     .user_stream = static_cast<cudaStream_t>(manager->cuda_stream),
+                    .render_settings = manager->stage.render_settings,
                     .target_film_pool_x_resolution = manager->stage.optical_system_settings.x_resolution,
                     .target_film_pool_y_resolution = manager->stage.optical_system_settings.y_resolution,
-                    .target_n_geodesic_step_limit = manager->stage.render_settings.n_geodesic_step_limit,
                     .target_n_isi_bin = manager->stage.color_settings.n_isi_bin,
+                    .target_ray_pool_capacity = manager->stage.render_settings.ray_pool_capacity,
                 },
                 .color_pipeline
                 {

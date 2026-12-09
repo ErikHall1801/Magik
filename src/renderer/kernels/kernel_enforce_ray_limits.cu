@@ -75,7 +75,6 @@ namespace magik
         kernel_enforce_ray_limits<<<n_block, threads_per_block, 0, user_stream>>>(args);
         check_cuda_errors(cudaGetLastError());
 
-        wavefront_state.queue_pool.store_count_in_history<advance_A_queue_t>(user_stream, wavefront_state.iteration, render_settings.n_geodesic_step_limit);
         wavefront_state.queue_pool.zero_count_async<advance_A_queue_t>(user_stream);
     }
 }

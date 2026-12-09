@@ -1,0 +1,48 @@
+#include "utility_kernels.cuh"
+#include "cuda_device_utilities.cuh"
+#include "cuda_host_utilities.h"
+#include "render_settings.h"
+
+namespace magik
+{
+    __global__ static void kernel_generate_work_queue_temp(uint64_t ray_pool_capacity, uint32_t* d_work_queue_id)
+    {
+        uint32_t thread_id = blockIdx.x * blockDim.x + threadIdx.x;
+        if(thread_id >= ray_pool_capacity) return;
+        d_work_queue_id[thread_id] = thread_id;
+    }
+
+    void launch_kernel_generate_work_queue_temp(wavefront_state_t& wavefront_state, cudaStream_t user_stream, render_settings_t& render_settings)
+    {
+        uint32_t threads_per_block = render_settings.wavefront_threads_per_block;
+        uint32_t n_block = (render_settings.ray_pool_capacity + threads_per_block - 1) / threads_per_block;
+        kernel_generate_work_queue_temp<<<n_block, threads_per_block, 0, user_stream>>>(render_settings.ray_pool_capacity, wavefront_state.queue_pool.get_id_ptr<work_queue_t>());
+
+        wavefront_state.queue_pool.set_count_async<work_queue_t>(render_settings.ray_pool_capacity, user_stream);
+    }
+
+    __global__ static void kernel_assign_from_work_queue(uint64_t n_pixel, unsigned long long* d_n_work_item_issued, uint32_t* d_work_queue_id, uint32_t* d_work_queue_count, uint32_t* d_pixel_id, curandState_t* d_random_device, uint32_t* d_lens_queue_id, uint32_t* d_lens_queue_count)
+    {
+        uint32_t queue_index = blockIdx.x * blockDim.x + threadIdx.x;
+        if(queue_index >= *d_work_queue_count) return;
+        uint32_t ray_id = d_work_queue_id[queue_index];
+        unsigned long long item = atomicAdd(d_n_work_item_issued, 1ull);
+
+        d_pixel_id[ray_id] = static_cast<uint32_t>(item % n_pixel);
+        curand_init(clock64(), ray_id, 0, &d_random_device[ray_id]);
+
+        uint32_t slot = atomicAdd(d_lens_queue_count, 1);
+        d_lens_queue_id[slot] = ray_id;
+    }
+
+    void launch_kernel_assign_from_work_queue(wavefront_state_t& wavefront_state, cudaStream_t user_stream, render_settings_t& render_settings)
+    {
+        uint32_t threads_per_block = render_settings.wavefront_threads_per_block;
+        uint32_t n_block = (render_settings.ray_pool_capacity + threads_per_block - 1) / threads_per_block;
+
+        uint64_t n_pixel = uint64_t(wavefront_state.film_pool_x_resolution) * uint64_t(wavefront_state.film_pool_y_resolution);
+        kernel_assign_from_work_queue<<<n_block, threads_per_block, 0, user_stream>>>(n_pixel, wavefront_state.d_n_work_item_issued, wavefront_state.queue_pool.get_id_ptr<work_queue_t>(), wavefront_state.queue_pool.get_count_ptr<work_queue_t>(), wavefront_state.ray_pool.get<pixel_id_t>(), wavefront_state.ray_pool.get<random_device_t>(), wavefront_state.queue_pool.get_id_ptr<lens_queue_t>(), wavefront_state.queue_pool.get_count_ptr<lens_queue_t>());
+
+        wavefront_state.queue_pool.zero_count_async<work_queue_t>(user_stream);
+    }
+}
