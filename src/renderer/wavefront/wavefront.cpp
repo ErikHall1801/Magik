@@ -139,8 +139,8 @@ namespace magik
 
         uint32_t free, complete, work;
         read_free_complete_and_work(&free, &complete, &work, args.wavefront_state, args.user_stream);
-        uint32_t in_flight = args.wavefront_state.ray_pool_capacity - complete - work;
-        bool refill = (complete >= args.stage.render_settings.refill_threshold * args.wavefront_state.ray_pool_capacity) || (in_flight == 0);
+        uint32_t in_flight = args.wavefront_state.ray_pool_capacity - complete - work - free;
+        bool refill = (free >= args.stage.render_settings.ray_pool_capacity * args.stage.render_settings.refill_threshold) || (in_flight == 0 && free > 0);
         if(refill)
         {
             args.wavefront_state.queue_pool.swap_queues<free_queue_t, work_queue_t>();
