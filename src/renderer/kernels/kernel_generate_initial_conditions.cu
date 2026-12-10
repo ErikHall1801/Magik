@@ -20,6 +20,9 @@ namespace magik
         vec4f* d_next_four_momentum = nullptr;
         float* d_initial_four_vector_contraction = nullptr;
         float* d_delta_affine_parameter = nullptr;
+        uint32_t* d_n_geodesic_step = nullptr;
+        uint32_t* d_n_reflected = nullptr;
+        float* d_spectral_radiace = nullptr;
 
         uint32_t* d_initial_conditions_queue_id = nullptr;
         uint32_t* d_initial_conditions_queue_count = nullptr;
@@ -41,6 +44,9 @@ namespace magik
             d_next_four_momentum = wavefront_state.ray_pool.get<next_four_momentum_t>();
             d_initial_four_vector_contraction = wavefront_state.ray_pool.get<initial_four_vector_contraction_t>();
             d_delta_affine_parameter = wavefront_state.ray_pool.get<delta_affine_parameter_t>();
+            d_n_geodesic_step = wavefront_state.ray_pool.get<n_geodesic_step_t>();
+            d_n_reflected = wavefront_state.ray_pool.get<n_reflected_t>();
+            d_spectral_radiace = wavefront_state.ray_pool.get<spectral_radiance_t>();
 
             d_initial_conditions_queue_id = wavefront_state.queue_pool.get_id_ptr<initial_conditions_queue_t>();
             d_initial_conditions_queue_count = wavefront_state.queue_pool.get_count_ptr<initial_conditions_queue_t>();
@@ -81,6 +87,9 @@ namespace magik
         args.d_next_four_momentum[ray_id] = initial_four_momentum;
         args.d_initial_four_vector_contraction[ray_id] = vector_dot_product(four_velocity, initial_four_momentum);
         args.d_delta_affine_parameter[ray_id] = metric<T>::initial_h_step();
+        args.d_n_geodesic_step[ray_id] = 0;
+        args.d_n_reflected[ray_id] = 0;
+        args.d_spectral_radiace[ray_id] = 0;
 
         uint32_t slot = atomicAdd(args.d_advance_A_queue_count, 1);
         args.d_advance_A_queue_id[slot] = ray_id;
