@@ -9,10 +9,14 @@ namespace magik
     {
         uint32_t* d_n_geodesic_step = nullptr;
         uint32_t* d_n_reflected = nullptr;
+
         uint32_t* d_advance_A_queue_count = nullptr;
+        uint32_t* d_advance_A_queue_count_total = nullptr;
         uint32_t* d_advance_A_queue_id = nullptr;
+
         uint32_t* d_advance_B_queue_count = nullptr;
         uint32_t* d_advance_B_queue_id = nullptr;
+
         uint32_t* d_free_queue_count = nullptr;
         uint32_t* d_free_queue_id = nullptr;
         
@@ -27,6 +31,7 @@ namespace magik
             d_n_geodesic_step = wavefront_state.ray_pool.get<n_geodesic_step_t>();
             d_n_reflected = wavefront_state.ray_pool.get<n_reflected_t>();
             d_advance_A_queue_count = wavefront_state.queue_pool.get_count_ptr<advance_A_queue_t>();
+            d_advance_A_queue_count_total = d_advance_A_queue_count + wavefront_state.queue_pool.n_queue;
             d_advance_A_queue_id = wavefront_state.queue_pool.get_id_ptr<advance_A_queue_t>();
             d_advance_B_queue_count = wavefront_state.queue_pool.get_count_ptr<advance_B_queue_t>();
             d_advance_B_queue_id = wavefront_state.queue_pool.get_id_ptr<advance_B_queue_t>();
@@ -44,6 +49,7 @@ namespace magik
     static __global__ void kernel_enforce_ray_limits(kernel_enforce_ray_limits_args_t args)
     {
         uint32_t queue_index = blockIdx.x * blockDim.x + threadIdx.x;
+        if(queue_index == 0) { *args.d_advance_A_queue_count_total += *args.d_advance_A_queue_count; }
         if(queue_index >= *args.d_advance_A_queue_count) return;
         uint32_t ray_id = args.d_advance_A_queue_id[queue_index];
         uint32_t pixel_id = args.d_pixel_id[ray_id];

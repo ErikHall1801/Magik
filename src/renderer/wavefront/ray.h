@@ -75,7 +75,7 @@ namespace magik
         template<typename Q> void set_count_async(uint32_t value, cudaStream_t user_stream)
         {
             check_cuda_errors(cudaMemcpyAsync(get_count_ptr<Q>(), &value, sizeof(uint32_t), cudaMemcpyHostToDevice, user_stream));
-        } 
+        }
 
         void reset_all_counts(cudaStream_t user_stream)
         {
@@ -92,10 +92,9 @@ namespace magik
 
         void assign(device_mem_arena* arena, const size_t n_element)
         {
-            constexpr size_t n_queue = sizeof...(T_queue);
             const size_t id_stride = (n_element + 63) & ~size_t(63);
 
-            size_t total_size_of_count = n_queue * sizeof(uint32_t);
+            size_t total_size_of_count = n_queue * sizeof(uint32_t) * 2;
             size_t total_size_of_id = n_queue * id_stride * sizeof(uint32_t);
 
             size_of_d_count_block = total_size_of_count;

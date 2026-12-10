@@ -43,16 +43,20 @@ namespace magik
         film_pool_layout film_pool;
         unsigned long long* d_n_work_item_issued;
 
-        uint32_t work_queue_count;
-        uint32_t lens_queue_count;
-        uint32_t initial_conditions_queue_count;
-        uint32_t advance_A_queue_count;
-        uint32_t advance_B_queue_count;
-        uint32_t intersect_queue_count;
-        uint32_t bxdf_queue_count;
-        uint32_t redistribute_queue_count;
-        uint32_t free_queue_count;
-        uint32_t complete_queue_count;
+        uint32_t paths_in_flight;
+        uint32_t paths_started;
+        uint32_t paths_finished;
+        uint32_t slots_retired;
+
+        uint32_t work_items_processed;
+        uint32_t lens_items_processed;
+        uint32_t initial_conditions_processed;
+        uint32_t advance_items_processed;
+        uint32_t intersect_items_processed;
+        uint32_t bxdf_items_processed;
+        uint32_t redistribute_items_processed;
+
+        bool is_work_done = false;
     };
 
     struct update_wavefront_state_t

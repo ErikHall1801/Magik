@@ -18,6 +18,7 @@ namespace magik
         uint32_t* d_hit_matter_slot = nullptr;
         vec4f* d_hit_normal = nullptr;
         uint32_t* d_intersect_queue_count = nullptr;
+        uint32_t* d_intersect_queue_count_total = nullptr;
         uint32_t* d_intersect_queue_id = nullptr;
         uint32_t* d_advance_queue_A_count = nullptr;
         uint32_t* d_advance_queue_A_id = nullptr;
@@ -38,6 +39,7 @@ namespace magik
             d_hit_matter_slot = wavefront_state.ray_pool.get<hit_matter_slot_t>();
             d_hit_normal = wavefront_state.ray_pool.get<hit_normal_t>();
             d_intersect_queue_count = wavefront_state.queue_pool.get_count_ptr<intersect_queue_t>();
+            d_intersect_queue_count_total = d_intersect_queue_count + wavefront_state.queue_pool.n_queue;
             d_intersect_queue_id = wavefront_state.queue_pool.get_id_ptr<intersect_queue_t>();
             d_advance_queue_A_count = wavefront_state.queue_pool.get_count_ptr<advance_A_queue_t>();
             d_advance_queue_A_id = wavefront_state.queue_pool.get_id_ptr<advance_A_queue_t>();
@@ -59,6 +61,7 @@ namespace magik
         // Writes "advance queue" or "bxdf queue"
 
         uint32_t queue_index = blockIdx.x * blockDim.x + threadIdx.x;
+        if(queue_index == 0) { *args.d_intersect_queue_count_total += *args.d_intersect_queue_count; }
         if(queue_index >= *args.d_intersect_queue_count) return;
         uint32_t ray_id = args.d_intersect_queue_id[queue_index];
 

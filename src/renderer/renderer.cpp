@@ -124,12 +124,14 @@ namespace magik
     struct set_activity_t
     {
         magik_render_manager::activity_t& activity_args;
+        bool& is_work_done;
 
         static MAGIK_HOST set_activity_t create(magik_render_manager* manager)
         {
             return
             {
                 .activity_args = manager->activity,
+                .is_work_done = manager->wavefront_state.is_work_done
             };
         }
     };
@@ -144,7 +146,7 @@ namespace magik
             return;
         }
         
-        if(false)
+        if(args.is_work_done)
         {
             args.activity_args.type = MAGIK_IDLE;
             std::this_thread::sleep_for(std::chrono::milliseconds(100));
@@ -299,16 +301,18 @@ namespace magik
                 manager->performance_statistics.total_wavefront_film_pool = manager->wavefront_state.total_size_film_pool;
                 manager->performance_statistics.total_wavefront_queue_pool = manager->wavefront_state.total_size_queue_pool;
                 manager->performance_statistics.total_render_framebuffer = 0;
-                manager->performance_statistics.work_queue_count = manager->wavefront_state.work_queue_count;
-                manager->performance_statistics.lens_queue_count = manager->wavefront_state.lens_queue_count;
-                manager->performance_statistics.initial_conditions_queue_count = manager->wavefront_state.initial_conditions_queue_count;
-                manager->performance_statistics.advance_A_queue_count = manager->wavefront_state.advance_A_queue_count;
-                manager->performance_statistics.advance_B_queue_count = manager->wavefront_state.advance_B_queue_count;
-                manager->performance_statistics.intersect_queue_count = manager->wavefront_state.intersect_queue_count;
-                manager->performance_statistics.bxdf_queue_count = manager->wavefront_state.bxdf_queue_count;
-                manager->performance_statistics.redistribute_queue_count = manager->wavefront_state.redistribute_queue_count;
-                manager->performance_statistics.free_queue_count = manager->wavefront_state.free_queue_count;
-                manager->performance_statistics.complete_queue_count = manager->wavefront_state.complete_queue_count;
+
+                manager->performance_statistics.paths_in_flight = manager->wavefront_state.paths_in_flight;
+                manager->performance_statistics.paths_started = manager->wavefront_state.paths_started;
+                manager->performance_statistics.paths_finished = manager->wavefront_state.paths_finished;
+                manager->performance_statistics.slots_retired = manager->wavefront_state.slots_retired;
+                manager->performance_statistics.work_items_processed = manager->wavefront_state.work_items_processed;
+                manager->performance_statistics.lens_items_processed = manager->wavefront_state.lens_items_processed;
+                manager->performance_statistics.initial_conditions_processed = manager->wavefront_state.initial_conditions_processed;
+                manager->performance_statistics.advance_items_processed = manager->wavefront_state.advance_items_processed;
+                manager->performance_statistics.intersect_items_processed = manager->wavefront_state.intersect_items_processed;
+                manager->performance_statistics.bxdf_items_processed = manager->wavefront_state.bxdf_items_processed;
+                manager->performance_statistics.redistribute_items_processed = manager->wavefront_state.redistribute_items_processed;
             }
 
             splat_to_renderbuffer(splat_to_renderbuffer_t::create(manager));

@@ -30,6 +30,7 @@ namespace magik
         uint32_t* d_complete_queue_count;
         uint32_t* d_work_queue_id;
         uint32_t* d_work_queue_count;
+        uint32_t* d_work_queue_count_total;
         uint32_t* d_lens_queue_id;
         uint32_t* d_lens_queue_count;
 
@@ -45,6 +46,7 @@ namespace magik
             d_complete_queue_count = wavefront_state.queue_pool.get_count_ptr<complete_queue_t>();
             d_work_queue_id = wavefront_state.queue_pool.get_id_ptr<work_queue_t>();
             d_work_queue_count = wavefront_state.queue_pool.get_count_ptr<work_queue_t>();
+            d_work_queue_count_total = d_work_queue_count + wavefront_state.queue_pool.n_queue;
             d_lens_queue_id = wavefront_state.queue_pool.get_id_ptr<lens_queue_t>();
             d_lens_queue_count = wavefront_state.queue_pool.get_count_ptr<lens_queue_t>();
             d_n_work_item_issued = wavefront_state.d_n_work_item_issued;
@@ -56,6 +58,7 @@ namespace magik
     __global__ static void kernel_assign_from_work_queue(kernel_assign_from_work_queue_t args)
     {
         uint32_t queue_index = blockIdx.x * blockDim.x + threadIdx.x;
+        if(queue_index == 0) { *args.d_work_queue_count_total += *args.d_work_queue_count; }
         if(queue_index >= *args.d_work_queue_count) return;
         uint32_t ray_id = args.d_work_queue_id[queue_index];
 

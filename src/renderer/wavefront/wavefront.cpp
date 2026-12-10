@@ -47,6 +47,7 @@ namespace magik
         wavefront_state.queue_pool.set_count_async<work_queue_t>(n_element, user_stream);
         wavefront_state.iteration = 0;
         wavefront_state.queue_ceiling = wavefront_state.ray_pool_capacity;
+        wavefront_state.is_work_done = false;
 
         wavefront_state.ray_pool.memset_async<spectral_radiance_t>(static_cast<cudaStream_t>(user_stream), n_element, 0x0);
         wavefront_state.ray_pool.memset_async<initial_four_vector_contraction_t>(static_cast<cudaStream_t>(user_stream), n_element, 0x0);
@@ -70,6 +71,7 @@ namespace magik
         wavefront_state.film_pool_y_resolution = y_resolution_target;
         wavefront_state.n_isi_bin = n_isi_bin;
         wavefront_state.ray_pool_capacity = render_settings.ray_pool_capacity;
+        wavefront_state.is_work_done = false;
 
         release_wavefront_state(&wavefront_state.arena, user_stream);
         allocate_wavefront_state_async(wavefront_state, user_stream);
@@ -79,11 +81,10 @@ namespace magik
         check_cuda_errors(cudaGetLastError());
     }
 
-    static void fetch_queue_counts(wavefront_state_t& wavefront_state, cudaStream_t user_stream)
+    static void fetch_queue_counts(uint32_t& advance_A_queue_count, uint32_t& complete_queue_count, uint32_t& work_queue_count, uint32_t& free_queue_count, wavefront_state_t& wavefront_state, cudaStream_t user_stream)
     {
-        const uint32_t n_queue = 10;
-        MAGIK_ASSERT(wavefront_state.queue_pool.n_queue == n_queue, "Queue size mismatch !");
-        uint32_t queue_array[n_queue];
+        const uint32_t stride_to_count_copies = 10;
+        uint32_t queue_array[20];
 
         check_cuda_errors(cudaMemcpyAsync(queue_array, wavefront_state.queue_pool.d_count_base, wavefront_state.queue_pool.size_of_d_count_block, cudaMemcpyDeviceToHost, user_stream));
         check_cuda_errors(cudaStreamSynchronize(user_stream));
@@ -99,16 +100,25 @@ namespace magik
         size_t i_free = wavefront_state.queue_pool.get_count_ptr<free_queue_t>() - wavefront_state.queue_pool.d_count_base;
         size_t i_complete = wavefront_state.queue_pool.get_count_ptr<complete_queue_t>() - wavefront_state.queue_pool.d_count_base;
 
-        wavefront_state.work_queue_count = queue_array[i_work];
-        wavefront_state.lens_queue_count = queue_array[i_lens];
-        wavefront_state.initial_conditions_queue_count = queue_array[i_initial_conditions];
-        wavefront_state.advance_A_queue_count = queue_array[i_advance_A];
-        wavefront_state.advance_B_queue_count = queue_array[i_advance_B];
-        wavefront_state.intersect_queue_count = queue_array[i_intersect];
-        wavefront_state.bxdf_queue_count = queue_array[i_bxdf];
-        wavefront_state.redistribute_queue_count = queue_array[i_redistribute];
-        wavefront_state.free_queue_count = queue_array[i_free];
-        wavefront_state.complete_queue_count = queue_array[i_complete];
+        advance_A_queue_count = queue_array[i_advance_A];
+        complete_queue_count = queue_array[i_complete];
+        work_queue_count = queue_array[i_work];
+        free_queue_count = queue_array[i_free];
+
+        wavefront_state.paths_in_flight = wavefront_state.ray_pool_capacity - complete_queue_count - work_queue_count - free_queue_count;
+        wavefront_state.paths_started = queue_array[i_lens + stride_to_count_copies];
+        wavefront_state.paths_finished = queue_array[i_free + stride_to_count_copies];
+        wavefront_state.slots_retired = queue_array[i_complete + stride_to_count_copies];
+
+        wavefront_state.work_items_processed = queue_array[i_work + stride_to_count_copies];
+        wavefront_state.lens_items_processed = queue_array[i_lens + stride_to_count_copies];
+        wavefront_state.initial_conditions_processed = queue_array[i_initial_conditions + stride_to_count_copies];
+        wavefront_state.advance_items_processed = queue_array[i_advance_A + stride_to_count_copies];
+        wavefront_state.intersect_items_processed = queue_array[i_intersect + stride_to_count_copies];
+        wavefront_state.bxdf_items_processed = queue_array[i_bxdf + stride_to_count_copies];
+        wavefront_state.redistribute_items_processed = queue_array[i_redistribute + stride_to_count_copies];
+
+        check_cuda_errors(cudaMemsetAsync(wavefront_state.queue_pool.d_count_base + stride_to_count_copies, 0x0, stride_to_count_copies, user_stream));
     }
 
     void update_wavefront_state(update_wavefront_state_t args)
@@ -138,6 +148,8 @@ namespace magik
 
     void wavefront_advance(wavefront_advance_args_t args)
     {
+        if(args.wavefront_state.is_work_done) return;
+
         for(uint32_t i = 0; i < 8; i++)
         {
             launch_kernel_assign_from_work_queue(args.wavefront_state, args.user_stream, args.stage.render_settings);
@@ -161,18 +173,27 @@ namespace magik
             args.wavefront_state.iteration++;
         }
 
-        fetch_queue_counts(args.wavefront_state, args.user_stream);
-        uint32_t in_flight = args.wavefront_state.ray_pool_capacity - args.wavefront_state.complete_queue_count - args.wavefront_state.work_queue_count - args.wavefront_state.free_queue_count;
-        bool refill = (args.wavefront_state.free_queue_count >= args.wavefront_state.ray_pool_capacity * args.stage.render_settings.refill_threshold) || (in_flight == 0 && args.wavefront_state.free_queue_count > 0);
+        uint32_t advance_A_queue_count, complete_queue_count, work_queue_count, free_queue_count;
+        fetch_queue_counts(advance_A_queue_count, complete_queue_count, work_queue_count, free_queue_count, args.wavefront_state, args.user_stream);
+        uint32_t in_flight = args.wavefront_state.ray_pool_capacity - complete_queue_count - work_queue_count - free_queue_count;
+        bool refill = (free_queue_count >= args.wavefront_state.ray_pool_capacity * args.stage.render_settings.refill_threshold) || (in_flight == 0 && free_queue_count > 0);
+
+        MAGIK_ASSERT((advance_A_queue_count + complete_queue_count + work_queue_count + free_queue_count) == args.wavefront_state.ray_pool_capacity, "Rays leak !");
+
         if(refill)
         {
             args.wavefront_state.queue_pool.swap_queues<free_queue_t, work_queue_t>();
             args.wavefront_state.queue_pool.zero_count_async<free_queue_t>(args.user_stream);
-            args.wavefront_state.queue_ceiling = in_flight + args.wavefront_state.free_queue_count;
+            args.wavefront_state.queue_ceiling = in_flight + free_queue_count;
         }
         else
         {
             args.wavefront_state.queue_ceiling = in_flight;
+        }
+
+        if(complete_queue_count == args.wavefront_state.ray_pool_capacity)
+        {
+            args.wavefront_state.is_work_done = true;
         }
     }
 

@@ -157,16 +157,19 @@ namespace magik
                 evt.total_wavefront_film_pool = ctx.performance_statistics.total_wavefront_film_pool;
                 evt.total_wavefront_queue_pool = ctx.performance_statistics.total_wavefront_queue_pool;
                 evt.total_render_framebuffer = ctx.performance_statistics.total_render_framebuffer;
-                evt.work_queue_count = ctx.performance_statistics.work_queue_count;
-                evt.lens_queue_count = ctx.performance_statistics.lens_queue_count;
-                evt.initial_conditions_queue_count = ctx.performance_statistics.initial_conditions_queue_count;
-                evt.advance_A_queue_count = ctx.performance_statistics.advance_A_queue_count;
-                evt.advance_B_queue_count = ctx.performance_statistics.advance_B_queue_count;
-                evt.intersect_queue_count = ctx.performance_statistics.intersect_queue_count;
-                evt.bxdf_queue_count = ctx.performance_statistics.bxdf_queue_count;
-                evt.redistribute_queue_count = ctx.performance_statistics.redistribute_queue_count;
-                evt.free_queue_count = ctx.performance_statistics.free_queue_count;
-                evt.complete_queue_count = ctx.performance_statistics.complete_queue_count;
+                
+                evt.paths_in_flight = ctx.performance_statistics.paths_in_flight;
+                evt.paths_started = ctx.performance_statistics.paths_started;
+                evt.paths_finished = ctx.performance_statistics.paths_finished;
+                evt.slots_retired = ctx.performance_statistics.slots_retired;
+                evt.work_items_processed = ctx.performance_statistics.work_items_processed;
+                evt.lens_items_processed = ctx.performance_statistics.lens_items_processed;
+                evt.initial_conditions_processed = ctx.performance_statistics.initial_conditions_processed;
+                evt.advance_items_processed = ctx.performance_statistics.advance_items_processed;
+                evt.intersect_items_processed = ctx.performance_statistics.intersect_items_processed;
+                evt.bxdf_items_processed = ctx.performance_statistics.bxdf_items_processed;
+                evt.redistribute_items_processed = ctx.performance_statistics.redistribute_items_processed;
+
                 push_element<magik_event_header_t>(ctx.cqs_streams.event.write, &evt);
             }
         ),
@@ -683,13 +686,14 @@ namespace magik
             }
         ),
 
-        command<MAGIK_COMMAND_SET_NOISE_THRESHOLD, MAGIK_MUTATING>
+        command<MAGIK_COMMAND_SET_NOISE_THRESHOLD_AND_FLOOR, MAGIK_MUTATING>
         (
-            [](command_context_t ctx, const magik_command_set_noise_threshold_t& cmd)
+            [](command_context_t ctx, const magik_command_set_noise_threshold_and_floor_t& cmd)
             {
                 raise_update_policy(ctx.wavefront_update_policy, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
-                if(cmd.threshold < 0.0f) {warning(ctx, cmd.header, MAGIK_RESULT_INVALID_VALUE_RANGE); return; }
-                ctx.stage.render_settings.noise_threshold = cmd.threshold;
+                if((cmd.noise_threshold < 0.0f) || (cmd.noise_floor < 0.0f) || (cmd.noise_threshold < cmd.noise_floor) || (cmd.noise_floor == 0.0f)) {warning(ctx, cmd.header, MAGIK_RESULT_INVALID_VALUE_RANGE); return; }
+                ctx.stage.render_settings.noise_threshold = cmd.noise_threshold;
+                ctx.stage.render_settings.noise_floor = cmd.noise_floor;
             }
         ),
 

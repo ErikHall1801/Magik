@@ -18,6 +18,7 @@ namespace magik
         uint32_t x_sample_min = 64;
         uint32_t x_sample_max = 1024;
         float noise_threshold = 0.005f;
+        float noise_floor = 0.0001f;
         uint32_t ray_pool_capacity = 2000000;
     
         // Advanced

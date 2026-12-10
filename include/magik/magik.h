@@ -676,7 +676,7 @@ typedef enum e_magik_cqs_command_types
     * difference between a pixels previews and current linear color. If this difference is smaller or equal to the noise threshold the ray is 
     * considered converged. This commands range is [0-Inf].
     */
-    MAGIK_COMMAND_SET_NOISE_THRESHOLD = 8101,
+    MAGIK_COMMAND_SET_NOISE_THRESHOLD_AND_FLOOR = 8101,
 
     /**
     * @brief Magik's ray pool is an object within the wavefront sampler that contains all in flight rays. It contains all variables requiered for 
@@ -1048,11 +1048,12 @@ typedef struct MAGIK_ALIGN8 magik_command_set_x_sample_min_max_t
     uint32_t max;
 } magik_command_set_x_sample_min_max_t;
 
-typedef struct MAGIK_ALIGN8 magik_command_set_noise_threshold_t
+typedef struct MAGIK_ALIGN8 magik_command_set_noise_threshold_and_floor_t
 {
     magik_command_header_t header;
-    float threshold;
-} magik_command_set_noise_threshold_t;
+    float noise_threshold;
+    float noise_floor;
+} magik_command_set_noise_threshold_and_floor_t;
 
 typedef struct MAGIK_ALIGN8 magik_command_set_ray_pool_capacity_t
 {
@@ -1140,7 +1141,34 @@ typedef enum e_magik_cqs_event_types
     MAGIK_EVENT_STATUS_AND_ACTIVITY_SUBMISSION = 22000,
 
     /**
-    * @brief Submits the latest and average cycle times of the renderer split between the total and wavefront time. 
+    * @brief This event carries with it a significant amount of data. It is highly recommended to read this description to be able to accuractly 
+    * interprete the data. 
+    * The associated event struct, magik_event_performance_statistics_submission_t, is divided into Timings, Memory, Wavefront paths and Wavefront
+    * processed items sub-headers. 
+    * 
+    * The timings section provides the user with a way to gauge the amount of time each step of Magik's worker cycle takes. It measures the total 
+    * time it took to complete one sample as well as the wavefront iteration in particular. Both are provided in milliseconds. 
+    * 
+    * The memory section is divided between the Command Queue Systems borrow registry and the wavefront state. All memory listed under "total_borrow
+    * _registry_X" refers to regions allocated by Magik for the DCC. 
+    * Memory under "total_wavefront_" refers to the wavefront's internal state. The wavefront's ray pool is a SOA containing the state of all rays 
+    * currently processed by the renderer. Ray states include but are not limited to the wavelength, four position, four momentum, hit data and four
+    * vector contraction. The ray pool size is directly controlable by the DCC using the associated command and does not need to follow the render 
+    * resolution. The wavefront automatically distributes the available rays across the render image and ensures all pixels finish their work. 
+    * The wavefront's film pool stores the accumulated intrinsic spectral irradiance and other data unique to each pixel. Its size is directly tied 
+    * to the resolution and ISI bin count. 
+    * The queue pool represents the collection of queue's used by Magik to distribute work across kernels within the wavefront. For instance, the 
+    * internal "advance" queue is consumed by the kernel responsible for progressing the geodesic. Which, itself, writes to other queues. This way 
+    * rays propagate through the state, like a wave. 
+    * Lastly, the render framebuffer metric simply measures the size of the final render buffer. 
+    * 
+    * The paths section provides metrics for measuring the amount of work done by the wavefront over the last iteration. It is vital to understand that
+    * Magik advances the entire wavefront state by more than 1 step each worker cycle. That is to say, for every cycle of the worker thread the wavefront
+    * may advance N steps, usually 8. 
+    *
+    * At last the processed section indicates the total number of rays the latest wavefront iteration processed across N steps. These numbers will often 
+    * by larger than the ray pool capacity as any one kernel is run for N steps, and may thus process the same ray multiple times. Thus these metrics are
+    * to be seen as a cumulative count for all rays, duplicates included, each stage processed. 
     */
     MAGIK_EVENT_PERFORMANCE_STATISTICS_SUBMISSION = 22001,
 
@@ -1202,28 +1230,35 @@ typedef struct MAGIK_ALIGN8 magik_event_status_and_activity_submission_t
 typedef struct MAGIK_ALIGN8 magik_event_performance_statistics_submission_t
 {
     magik_event_header_t header;
+
+    // Timings
     float latest_total_ms;
     float latest_wavefront_ms;
 
-    uint64_t total_borrow_registry_host;
-    uint64_t total_borrow_registry_device;
-    uint64_t total_borrow_registry_pinned;
-    uint64_t total_borrow_registry_unified;
-    uint64_t total_wavefront_ray_pool;
-    uint64_t total_wavefront_film_pool;
-    uint64_t total_wavefront_queue_pool;
-    uint64_t total_render_framebuffer;
+    // Memory
+    uint64_t total_borrow_registry_host; // Amount of CPU (host - RAM) memory in bytes
+    uint64_t total_borrow_registry_device; // Amount of GPU (device) memory in bytes
+    uint64_t total_borrow_registry_pinned; // Amount of CUDA pinned (paged) memory in bytes
+    uint64_t total_borrow_registry_unified; // Amount of CUDA unified (CPU - GPU accessable) memory in bytes
+    uint64_t total_wavefront_ray_pool; // Total size of the wavefront ray pool, that is the state of rays such as their momentum, position or wavelength, in bytes
+    uint64_t total_wavefront_film_pool; // Total size of the film pool, x sample, intrinsic spectral irradiance, in bytes
+    uint64_t total_wavefront_queue_pool; // Total size of the various internal queue's in bytes 
+    uint64_t total_render_framebuffer; // Size of the final render buffer in bytes
 
-    uint32_t work_queue_count;
-    uint32_t lens_queue_count;
-    uint32_t initial_conditions_queue_count;
-    uint32_t advance_A_queue_count;
-    uint32_t advance_B_queue_count;
-    uint32_t intersect_queue_count;
-    uint32_t bxdf_queue_count;
-    uint32_t redistribute_queue_count;
-    uint32_t free_queue_count;
-    uint32_t complete_queue_count;
+    // Paths
+    uint32_t paths_in_flight; // Number of rays currently procssed by the wavefront
+    uint32_t paths_started; // How many paths have been added in the latest wavefront iteration
+    uint32_t paths_finished; // Number of rays put on the free queue latest wavefront iteration
+    uint32_t slots_retired; // Number of rays which were retried from the free queue 
+
+    // Procssed items
+    uint32_t work_items_processed; // Cumulative number of ray's processed by the work assignment kernel
+    uint32_t lens_items_processed; // Cumulative number of ray's processed by the lens kernels 
+    uint32_t initial_conditions_processed; // Cumulative number of ray's processed by the initial conditions kernel
+    uint32_t advance_items_processed; // Cumulative number of ray's processed by the kernel responsible for advancing the geodesic
+    uint32_t intersect_items_processed; // Cumulative number of ray's processed by the intersection kernel
+    uint32_t bxdf_items_processed; // Cumulative number of ray's processed by the bxdf kernel
+    uint32_t redistribute_items_processed; // Cumulative number of ray's processed by the redistribution kernel 
 } magik_event_performance_statistics_submission_t;
 
 // ################################################
