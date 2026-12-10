@@ -11,9 +11,12 @@
 
 namespace magik
 {
-    static void is_work_done_sync(uint32_t* queue_ceiling, uint32_t* advance_d_count, cudaStream_t user_stream)
+    static void is_work_done_sync(uint32_t* queue_ceiling, uint32_t ray_pool_capacity, uint32_t* d_complete_queue_count, uint32_t* d_work_queue_count, cudaStream_t user_stream)
     {
-        check_cuda_errors(cudaMemcpyAsync(queue_ceiling, advance_d_count, sizeof(uint32_t), cudaMemcpyDeviceToHost, user_stream));
+        uint32_t complete, work;
+        check_cuda_errors(cudaMemcpyAsync(&complete, d_complete_queue_count, sizeof(uint32_t), cudaMemcpyDeviceToHost, user_stream));
+        check_cuda_errors(cudaMemcpyAsync(&work, d_work_queue_count, sizeof(uint32_t), cudaMemcpyDeviceToHost, user_stream));
+        *queue_ceiling = ray_pool_capacity - complete - work;
         check_cuda_errors(cudaStreamSynchronize(user_stream));
         check_cuda_errors(cudaGetLastError());
     }
@@ -76,7 +79,7 @@ namespace magik
         wavefront_state.film_pool_x_resolution = x_resolution_target;
         wavefront_state.film_pool_y_resolution = y_resolution_target;
         wavefront_state.n_isi_bin = n_isi_bin;
-        wavefront_state.ray_pool_capacity = x_resolution_target * y_resolution_target; // render_settings.ray_pool_capacity;
+        wavefront_state.ray_pool_capacity = render_settings.ray_pool_capacity;
 
         release_wavefront_state(&wavefront_state.arena, user_stream);
         allocate_wavefront_state_async(wavefront_state, user_stream);
@@ -136,11 +139,10 @@ namespace magik
             args.wavefront_state.iteration++;
         }
 
-        args.wavefront_state.queue_ceiling = args.wavefront_state.ray_pool_capacity;
+        is_work_done_sync(&args.wavefront_state.queue_ceiling, args.wavefront_state.ray_pool_capacity, args.wavefront_state.queue_pool.get_count_ptr<complete_queue_t>(), args.wavefront_state.queue_pool.get_count_ptr<work_queue_t>(), args.user_stream);
 
+        args.wavefront_state.queue_pool.swap_refill();
         args.wavefront_state.queue_pool.zero_count_async<complete_queue_t>(args.user_stream);
-
-        // is_work_done_sync(&args.wavefront_state.queue_ceiling, args.wavefront_state.queue_pool.get_count_ptr<advance_A_queue_t>(), args.user_stream);
     }
 
     void release_wavefront_state(device_mem_arena* wavefront_state_arena, cudaStream_t user_stream)

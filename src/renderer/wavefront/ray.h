@@ -86,6 +86,14 @@ namespace magik
             std::swap(a.d_id, b.d_id);
         }
 
+        void swap_refill()
+        {
+            auto& a = static_cast<complete_queue_t&>(*this);
+            auto& b = static_cast<work_queue_t&>(*this);
+            std::swap(a.d_count, b.d_count);
+            std::swap(a.d_id, b.d_id);
+        }
+
         void assign(device_mem_arena* arena, const size_t n_element)
         {
             constexpr size_t n_queue = sizeof...(T_queue);

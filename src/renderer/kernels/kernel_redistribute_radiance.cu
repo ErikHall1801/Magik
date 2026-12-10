@@ -74,7 +74,7 @@ namespace magik
             float sensor_width_mm = args.sensor_resolution_x * inv_b;
             float sensor_height_mm = args.sensor_resolution_y * inv_b;
             float sensor_wavelength_nm = args.d_sensor_wavelength_nm[ray_id];
-            size_t spectral_irradiance_id = pixel_id * args.n_isi_bin;
+            size_t spectral_irradiance_id = (size_t)pixel_id * args.n_isi_bin;
 
             float wavelength_range_in_bin_nm = (args.isi_max_wavelength_nm - args.isi_min_wavelength_nm) / static_cast<float>(args.n_isi_bin);
             float x1 = args.isi_min_wavelength_nm;
@@ -84,17 +84,16 @@ namespace magik
 
             for(size_t i = 0; i < args.n_isi_bin; i++)
             {
-                x_stored_irradiance = args.d_intrinsic_spectral_irradiance[spectral_irradiance_id + i];
-                x_stored_irradiance += sampled_irradiance * (magik::norm_gaussian_cdf(sensor_wavelength_nm, x2, args.redistribution_standard_deviation_nm) - magik::norm_gaussian_cdf(sensor_wavelength_nm, x1, args.redistribution_standard_deviation_nm));
+                x_stored_irradiance = sampled_irradiance * (magik::norm_gaussian_cdf(sensor_wavelength_nm, x2, args.redistribution_standard_deviation_nm) - magik::norm_gaussian_cdf(sensor_wavelength_nm, x1, args.redistribution_standard_deviation_nm));
                 /* Intrinsic sensor response function goes here */ 
-                args.d_intrinsic_spectral_irradiance[spectral_irradiance_id + i] = x_stored_irradiance;
+                atomicAdd(&args.d_intrinsic_spectral_irradiance[spectral_irradiance_id + i], x_stored_irradiance);
 
                 x1 += wavelength_range_in_bin_nm;
                 x2 += wavelength_range_in_bin_nm;
             }
         }
 
-        args.d_x_sample[pixel_id]++;
+        atomicAdd(&args.d_x_sample[pixel_id], 1);
         uint32_t slot = atomicAdd(args.d_complete_queue_count, 1);
         args.d_complete_queue_id[slot] = ray_id;
     }
