@@ -63,6 +63,7 @@ namespace magik
         uint32_t queue_index = blockIdx.x * blockDim.x + threadIdx.x;
         if(queue_index >= *args.d_redistribute_queue_count) return;
         uint32_t ray_id = args.d_redistribute_queue_id[queue_index];
+        uint32_t pixel_id = args.d_pixel_id[ray_id];
 
         float spectral_radiance = args.d_spectral_radiance[ray_id];
         float throughput = args.d_throughput[ray_id];
@@ -73,7 +74,7 @@ namespace magik
             float sensor_width_mm = args.sensor_resolution_x * inv_b;
             float sensor_height_mm = args.sensor_resolution_y * inv_b;
             float sensor_wavelength_nm = args.d_sensor_wavelength_nm[ray_id];
-            size_t spectral_irradiance_id = args.d_pixel_id[ray_id] * args.n_isi_bin;
+            size_t spectral_irradiance_id = pixel_id * args.n_isi_bin;
 
             float wavelength_range_in_bin_nm = (args.isi_max_wavelength_nm - args.isi_min_wavelength_nm) / static_cast<float>(args.n_isi_bin);
             float x1 = args.isi_min_wavelength_nm;
@@ -93,7 +94,7 @@ namespace magik
             }
         }
 
-        args.d_x_sample[ray_id]++;
+        args.d_x_sample[pixel_id]++;
         uint32_t slot = atomicAdd(args.d_complete_queue_count, 1);
         args.d_complete_queue_id[slot] = ray_id;
     }

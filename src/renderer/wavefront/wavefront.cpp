@@ -29,8 +29,8 @@ namespace magik
 
         size_t n_element = size_t(wavefront_state.film_pool_x_resolution) * size_t(wavefront_state.film_pool_y_resolution);
         size_t total_size_bytes = 0;
-        size_t total_size_queue_pool = wavefront_state.queue_pool.total_bytes(n_element);
-        size_t total_size_ray_pool = wavefront_state.ray_pool.total_bytes(n_element);
+        size_t total_size_queue_pool = wavefront_state.queue_pool.total_bytes(wavefront_state.ray_pool_capacity);
+        size_t total_size_ray_pool = wavefront_state.ray_pool.total_bytes(wavefront_state.ray_pool_capacity);
         size_t total_size_film_pool = wavefront_state.film_pool.total_bytes(n_element);
         total_size_bytes += align_up(total_size_queue_pool + total_size_ray_pool + total_size_film_pool + sizeof(unsigned long long));
 
@@ -76,6 +76,7 @@ namespace magik
         wavefront_state.film_pool_x_resolution = x_resolution_target;
         wavefront_state.film_pool_y_resolution = y_resolution_target;
         wavefront_state.n_isi_bin = n_isi_bin;
+        wavefront_state.ray_pool_capacity = render_settings.ray_pool_capacity;
 
         release_wavefront_state(&wavefront_state.arena, user_stream);
         allocate_wavefront_state_async(wavefront_state, user_stream);

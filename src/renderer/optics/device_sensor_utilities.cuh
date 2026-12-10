@@ -32,10 +32,10 @@ namespace magik
         *pdf_out = 1.0f / (float(MAGIK_N_CMF_INVERSE_CDF_BIN - 1) * (descriptor.cmf_inverse_cdf_values[k+1] - descriptor.cmf_inverse_cdf_values[k]));
     }
 
-    __device__ static vec2f generate_screen_uv_coordinates(uint32_t x_resolution, uint32_t y_resolution)
+    __device__ static vec2f generate_screen_uv_coordinates(uint32_t pixel_id, uint32_t x_resolution, uint32_t y_resolution)
     {
-        int x_abs = threadIdx.x + blockIdx.x * blockDim.x;
-        int y_abs = threadIdx.y + blockIdx.y * blockDim.y;
+        int x_abs = x_abs = pixel_id % x_resolution;
+        int y_abs = y_abs = pixel_id / x_resolution;
 
         float x_norm = -((float(x_abs) / float(x_resolution)) - 0.5f);
         float y_norm = -(float(y_abs) / float(y_resolution) - 0.5f);
@@ -61,7 +61,7 @@ namespace magik
         return sensor_diagonal_mm / sqrtf(static_cast<float>(x_resolution * x_resolution + y_resolution * y_resolution));
     }
 
-    __device__ static vec3f generate_z_aligned_sensor_position(float sensor_diagonal_mm, uint32_t x_resolution, uint32_t y_resolution, curandState_t* random_device)
+    __device__ static vec3f generate_z_aligned_sensor_position(float sensor_diagonal_mm, uint32_t pixel_id, uint32_t x_resolution, uint32_t y_resolution, curandState_t* random_device)
     {
         float inv_s = compute_inv_b(sensor_diagonal_mm, x_resolution, y_resolution);
         float width_mm = x_resolution * inv_s;
@@ -73,7 +73,7 @@ namespace magik
         float ju = (curand_uniform(random_device) - 0.5f) * pixel_side_length;
         float jv = (curand_uniform(random_device) - 0.5f) * pixel_side_length;
 
-        vec2f uv = generate_screen_uv_coordinates(x_resolution, y_resolution);
+        vec2f uv = generate_screen_uv_coordinates(pixel_id, x_resolution, y_resolution);
 
         // The UV coordinates are flipped because all lens models naturally do so as well, thus the render is correctly orientated.
         return vec3f{ ((-uv.x * sensor_diagonal_mm) / 1000.0f) + ju, ((-uv.y * sensor_diagonal_mm) / 1000.0f) + jv, 0.0f };
