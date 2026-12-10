@@ -11,16 +11,6 @@
 
 namespace magik
 {
-    static void is_work_done_sync(uint32_t* queue_ceiling, uint32_t ray_pool_capacity, uint32_t* d_complete_queue_count, uint32_t* d_work_queue_count, cudaStream_t user_stream)
-    {
-        uint32_t complete, work;
-        check_cuda_errors(cudaMemcpyAsync(&complete, d_complete_queue_count, sizeof(uint32_t), cudaMemcpyDeviceToHost, user_stream));
-        check_cuda_errors(cudaMemcpyAsync(&work, d_work_queue_count, sizeof(uint32_t), cudaMemcpyDeviceToHost, user_stream));
-        check_cuda_errors(cudaStreamSynchronize(user_stream));
-        check_cuda_errors(cudaGetLastError());
-        *queue_ceiling = ray_pool_capacity - work;
-    }
-
     static void allocate_wavefront_state_async(wavefront_state_t& wavefront_state, cudaStream_t user_stream)
     {
         auto constexpr align_up = [](size_t x)
@@ -89,8 +79,9 @@ namespace magik
         check_cuda_errors(cudaGetLastError());
     }
 
-    static void read_complete_and_work(uint32_t* complete, uint32_t* work, wavefront_state_t& wavefront_state, cudaStream_t user_stream)
+    static void read_free_complete_and_work(uint32_t* free, uint32_t* complete, uint32_t* work, wavefront_state_t& wavefront_state, cudaStream_t user_stream)
     {
+        check_cuda_errors(cudaMemcpyAsync(free, wavefront_state.queue_pool.get_count_ptr<free_queue_t>(), sizeof(uint32_t), cudaMemcpyDeviceToHost, user_stream));
         check_cuda_errors(cudaMemcpyAsync(complete, wavefront_state.queue_pool.get_count_ptr<complete_queue_t>(), sizeof(uint32_t), cudaMemcpyDeviceToHost, user_stream));
         check_cuda_errors(cudaMemcpyAsync(work, wavefront_state.queue_pool.get_count_ptr<work_queue_t>(), sizeof(uint32_t), cudaMemcpyDeviceToHost, user_stream));
         check_cuda_errors(cudaStreamSynchronize(user_stream));
@@ -146,14 +137,14 @@ namespace magik
             args.wavefront_state.iteration++;
         }
 
-        uint32_t complete, work;
-        read_complete_and_work(&complete, &work, args.wavefront_state, args.user_stream);
+        uint32_t free, complete, work;
+        read_free_complete_and_work(&free, &complete, &work, args.wavefront_state, args.user_stream);
         uint32_t in_flight = args.wavefront_state.ray_pool_capacity - complete - work;
         bool refill = (complete >= args.stage.render_settings.refill_threshold * args.wavefront_state.ray_pool_capacity) || (in_flight == 0);
         if(refill)
         {
-            args.wavefront_state.queue_pool.swap_queues<complete_queue_t, work_queue_t>();
-            args.wavefront_state.queue_pool.zero_count_async<complete_queue_t>(args.user_stream);
+            args.wavefront_state.queue_pool.swap_queues<free_queue_t, work_queue_t>();
+            args.wavefront_state.queue_pool.zero_count_async<free_queue_t>(args.user_stream);
             args.wavefront_state.queue_ceiling = in_flight + complete;
         }
         else

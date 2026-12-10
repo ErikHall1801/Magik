@@ -13,8 +13,8 @@ namespace magik
         uint32_t* d_advance_A_queue_id = nullptr;
         uint32_t* d_advance_B_queue_count = nullptr;
         uint32_t* d_advance_B_queue_id = nullptr;
-        uint32_t* d_complete_queue_count = nullptr;
-        uint32_t* d_complete_queue_id = nullptr;
+        uint32_t* d_free_queue_count = nullptr;
+        uint32_t* d_free_queue_id = nullptr;
         
         uint32_t* d_pixel_id = nullptr;
         uint32_t* d_x_sample = nullptr;
@@ -30,8 +30,8 @@ namespace magik
             d_advance_A_queue_id = wavefront_state.queue_pool.get_id_ptr<advance_A_queue_t>();
             d_advance_B_queue_count = wavefront_state.queue_pool.get_count_ptr<advance_B_queue_t>();
             d_advance_B_queue_id = wavefront_state.queue_pool.get_id_ptr<advance_B_queue_t>();
-            d_complete_queue_count = wavefront_state.queue_pool.get_count_ptr<complete_queue_t>();
-            d_complete_queue_id = wavefront_state.queue_pool.get_id_ptr<complete_queue_t>();
+            d_free_queue_count = wavefront_state.queue_pool.get_count_ptr<free_queue_t>();
+            d_free_queue_id = wavefront_state.queue_pool.get_id_ptr<free_queue_t>();
 
             d_pixel_id = wavefront_state.ray_pool.get<pixel_id_t>();
             d_x_sample = wavefront_state.film_pool.get<x_sample_t>();
@@ -61,8 +61,8 @@ namespace magik
 
         if(terminate)
         {
-            slot = atomicAdd(args.d_complete_queue_count, 1);
-            args.d_complete_queue_id[slot] = ray_id;
+            slot = atomicAdd(args.d_free_queue_count, 1);
+            args.d_free_queue_id[slot] = ray_id;
             atomicAdd(&args.d_x_sample[pixel_id], 1);
         }
         else
