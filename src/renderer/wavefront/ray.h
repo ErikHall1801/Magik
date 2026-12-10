@@ -78,18 +78,10 @@ namespace magik
             check_cuda_errors(cudaMemsetAsync(d_count_base, 0, size_of_d_count_block, user_stream));
         }
 
-        void swap_advance_queues()
+        template<typename queue_A, typename queue_B> void swap_queues()
         {
-            auto& a = static_cast<advance_A_queue_t&>(*this);
-            auto& b = static_cast<advance_B_queue_t&>(*this);
-            std::swap(a.d_count, b.d_count);
-            std::swap(a.d_id, b.d_id);
-        }
-
-        void swap_refill()
-        {
-            auto& a = static_cast<complete_queue_t&>(*this);
-            auto& b = static_cast<work_queue_t&>(*this);
+            auto& a = static_cast<queue_A&>(*this);
+            auto& b = static_cast<queue_B&>(*this);
             std::swap(a.d_count, b.d_count);
             std::swap(a.d_id, b.d_id);
         }

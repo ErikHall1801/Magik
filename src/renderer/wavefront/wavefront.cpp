@@ -16,9 +16,9 @@ namespace magik
         uint32_t complete, work;
         check_cuda_errors(cudaMemcpyAsync(&complete, d_complete_queue_count, sizeof(uint32_t), cudaMemcpyDeviceToHost, user_stream));
         check_cuda_errors(cudaMemcpyAsync(&work, d_work_queue_count, sizeof(uint32_t), cudaMemcpyDeviceToHost, user_stream));
-        *queue_ceiling = ray_pool_capacity - complete - work;
         check_cuda_errors(cudaStreamSynchronize(user_stream));
         check_cuda_errors(cudaGetLastError());
+        *queue_ceiling = ray_pool_capacity - work;
     }
 
     static void allocate_wavefront_state_async(wavefront_state_t& wavefront_state, cudaStream_t user_stream)
@@ -56,7 +56,7 @@ namespace magik
         wavefront_state.queue_pool.reset_all_counts(user_stream);
         wavefront_state.queue_pool.set_count_async<work_queue_t>(n_element, user_stream);
         wavefront_state.iteration = 0;
-        wavefront_state.queue_ceiling = n_element;
+        wavefront_state.queue_ceiling = wavefront_state.ray_pool_capacity;
 
         wavefront_state.ray_pool.memset_async<spectral_radiance_t>(static_cast<cudaStream_t>(user_stream), n_element, 0x0);
         wavefront_state.ray_pool.memset_async<initial_four_vector_contraction_t>(static_cast<cudaStream_t>(user_stream), n_element, 0x0);
@@ -87,6 +87,13 @@ namespace magik
 
         check_cuda_errors(cudaStreamSynchronize(user_stream));
         check_cuda_errors(cudaGetLastError());
+    }
+
+    static void read_complete_and_work(uint32_t* complete, uint32_t* work, wavefront_state_t& wavefront_state, cudaStream_t user_stream)
+    {
+        check_cuda_errors(cudaMemcpyAsync(complete, wavefront_state.queue_pool.get_count_ptr<complete_queue_t>(), sizeof(uint32_t), cudaMemcpyDeviceToHost, user_stream));
+        check_cuda_errors(cudaMemcpyAsync(work, wavefront_state.queue_pool.get_count_ptr<work_queue_t>(), sizeof(uint32_t), cudaMemcpyDeviceToHost, user_stream));
+        check_cuda_errors(cudaStreamSynchronize(user_stream));
     }
 
     void update_wavefront_state(update_wavefront_state_t args)
@@ -134,15 +141,25 @@ namespace magik
 
             launch_kernel_enforce_ray_limits_async(args.wavefront_state, args.user_stream, args.stage.render_settings);
 
-            args.wavefront_state.queue_pool.swap_advance_queues();
+            args.wavefront_state.queue_pool.swap_queues<advance_A_queue_t, advance_B_queue_t>();
 
             args.wavefront_state.iteration++;
         }
 
-        is_work_done_sync(&args.wavefront_state.queue_ceiling, args.wavefront_state.ray_pool_capacity, args.wavefront_state.queue_pool.get_count_ptr<complete_queue_t>(), args.wavefront_state.queue_pool.get_count_ptr<work_queue_t>(), args.user_stream);
-
-        args.wavefront_state.queue_pool.swap_refill();
-        args.wavefront_state.queue_pool.zero_count_async<complete_queue_t>(args.user_stream);
+        uint32_t complete, work;
+        read_complete_and_work(&complete, &work, args.wavefront_state, args.user_stream);
+        uint32_t in_flight = args.wavefront_state.ray_pool_capacity - complete - work;
+        bool refill = (complete >= args.stage.render_settings.refill_threshold * args.wavefront_state.ray_pool_capacity) || (in_flight == 0);
+        if(refill)
+        {
+            args.wavefront_state.queue_pool.swap_queues<complete_queue_t, work_queue_t>();
+            args.wavefront_state.queue_pool.zero_count_async<complete_queue_t>(args.user_stream);
+            args.wavefront_state.queue_ceiling = in_flight + complete;
+        }
+        else
+        {
+            args.wavefront_state.queue_ceiling = in_flight;
+        }
     }
 
     void release_wavefront_state(device_mem_arena* wavefront_state_arena, cudaStream_t user_stream)

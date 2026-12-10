@@ -16,7 +16,7 @@ namespace magik
     {
         uint32_t threads_per_block = render_settings.wavefront_threads_per_block;
         uint32_t n_block = (wavefront_state.ray_pool_capacity + threads_per_block - 1) / threads_per_block;
-        kernel_generate_work_queue_temp<<<n_block, threads_per_block, 0, user_stream>>>(render_settings.ray_pool_capacity, wavefront_state.queue_pool.get_id_ptr<work_queue_t>());
+        kernel_generate_work_queue_temp<<<n_block, threads_per_block, 0, user_stream>>>(wavefront_state.ray_pool_capacity, wavefront_state.queue_pool.get_id_ptr<work_queue_t>());
 
         wavefront_state.queue_pool.set_count_async<work_queue_t>(wavefront_state.ray_pool_capacity, user_stream);
     }

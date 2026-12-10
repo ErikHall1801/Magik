@@ -687,7 +687,7 @@ namespace magik
         (
             [](command_context_t ctx, const magik_command_set_ray_pool_capacity_t& cmd)
             {
-                raise_update_policy(ctx.wavefront_update_policy, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
+                raise_update_policy(ctx.wavefront_update_policy, MAGIK_WAVEFRONT_UPDATE_POLICY_REALLOC);
                 if(cmd.capacity == 0 || isnan(cmd.capacity) || isinf(cmd.capacity)) {warning(ctx, cmd.header, MAGIK_RESULT_INVALID_VALUE_RANGE); return; }
                 ctx.stage.render_settings.ray_pool_capacity = cmd.capacity;
             }
