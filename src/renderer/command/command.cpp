@@ -157,6 +157,16 @@ namespace magik
                 evt.total_wavefront_film_pool = ctx.performance_statistics.total_wavefront_film_pool;
                 evt.total_wavefront_queue_pool = ctx.performance_statistics.total_wavefront_queue_pool;
                 evt.total_render_framebuffer = ctx.performance_statistics.total_render_framebuffer;
+                evt.work_queue_count = ctx.performance_statistics.work_queue_count;
+                evt.lens_queue_count = ctx.performance_statistics.lens_queue_count;
+                evt.initial_conditions_queue_count = ctx.performance_statistics.initial_conditions_queue_count;
+                evt.advance_A_queue_count = ctx.performance_statistics.advance_A_queue_count;
+                evt.advance_B_queue_count = ctx.performance_statistics.advance_B_queue_count;
+                evt.intersect_queue_count = ctx.performance_statistics.intersect_queue_count;
+                evt.bxdf_queue_count = ctx.performance_statistics.bxdf_queue_count;
+                evt.redistribute_queue_count = ctx.performance_statistics.redistribute_queue_count;
+                evt.free_queue_count = ctx.performance_statistics.free_queue_count;
+                evt.complete_queue_count = ctx.performance_statistics.complete_queue_count;
                 push_element<magik_event_header_t>(ctx.cqs_streams.event.write, &evt);
             }
         ),

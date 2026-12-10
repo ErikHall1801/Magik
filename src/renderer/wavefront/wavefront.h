@@ -6,6 +6,7 @@
 #include "color_pipeline.h" 
 #include "stage.h"
 #include "cuda_runtime.h"
+#include "internal_error.h"
 
 namespace magik
 {
@@ -41,6 +42,17 @@ namespace magik
         ray_pool_layout ray_pool;
         film_pool_layout film_pool;
         unsigned long long* d_n_work_item_issued;
+
+        uint32_t work_queue_count;
+        uint32_t lens_queue_count;
+        uint32_t initial_conditions_queue_count;
+        uint32_t advance_A_queue_count;
+        uint32_t advance_B_queue_count;
+        uint32_t intersect_queue_count;
+        uint32_t bxdf_queue_count;
+        uint32_t redistribute_queue_count;
+        uint32_t free_queue_count;
+        uint32_t complete_queue_count;
     };
 
     struct update_wavefront_state_t

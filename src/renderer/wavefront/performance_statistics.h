@@ -21,7 +21,16 @@ namespace magik
         size_t total_render_framebuffer = 0;
 
         // Wavefront 
-        // Simply the queues, plus the ceiling maybe. 
+        uint32_t work_queue_count = 0;
+        uint32_t lens_queue_count = 0;
+        uint32_t initial_conditions_queue_count = 0;
+        uint32_t advance_A_queue_count = 0;
+        uint32_t advance_B_queue_count = 0;
+        uint32_t intersect_queue_count = 0;
+        uint32_t bxdf_queue_count = 0;
+        uint32_t redistribute_queue_count = 0;
+        uint32_t free_queue_count = 0;
+        uint32_t complete_queue_count = 0;
     };
 
     template<typename T_function, typename... function_args> static float timer_measure_durration(T_function&& f, function_args&&... f_args)

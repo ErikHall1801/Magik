@@ -299,6 +299,16 @@ namespace magik
                 manager->performance_statistics.total_wavefront_film_pool = manager->wavefront_state.total_size_film_pool;
                 manager->performance_statistics.total_wavefront_queue_pool = manager->wavefront_state.total_size_queue_pool;
                 manager->performance_statistics.total_render_framebuffer = 0;
+                manager->performance_statistics.work_queue_count = manager->wavefront_state.work_queue_count;
+                manager->performance_statistics.lens_queue_count = manager->wavefront_state.lens_queue_count;
+                manager->performance_statistics.initial_conditions_queue_count = manager->wavefront_state.initial_conditions_queue_count;
+                manager->performance_statistics.advance_A_queue_count = manager->wavefront_state.advance_A_queue_count;
+                manager->performance_statistics.advance_B_queue_count = manager->wavefront_state.advance_B_queue_count;
+                manager->performance_statistics.intersect_queue_count = manager->wavefront_state.intersect_queue_count;
+                manager->performance_statistics.bxdf_queue_count = manager->wavefront_state.bxdf_queue_count;
+                manager->performance_statistics.redistribute_queue_count = manager->wavefront_state.redistribute_queue_count;
+                manager->performance_statistics.free_queue_count = manager->wavefront_state.free_queue_count;
+                manager->performance_statistics.complete_queue_count = manager->wavefront_state.complete_queue_count;
             }
 
             splat_to_renderbuffer(splat_to_renderbuffer_t::create(manager));

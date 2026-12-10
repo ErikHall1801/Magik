@@ -33,7 +33,6 @@ namespace magik
         uint32_t* d_lens_queue_id;
         uint32_t* d_lens_queue_count;
 
-        uint32_t* d_x_sample; 
         unsigned long long* d_n_work_item_issued; 
         uint32_t* d_pixel_id;
         curandState_t* d_random_device;
@@ -45,10 +44,9 @@ namespace magik
             d_complete_queue_id = wavefront_state.queue_pool.get_id_ptr<complete_queue_t>();
             d_complete_queue_count = wavefront_state.queue_pool.get_count_ptr<complete_queue_t>();
             d_work_queue_id = wavefront_state.queue_pool.get_id_ptr<work_queue_t>();
-            d_work_queue_count = wavefront_state.queue_pool.get_count_ptr<complete_queue_t>();
+            d_work_queue_count = wavefront_state.queue_pool.get_count_ptr<work_queue_t>();
             d_lens_queue_id = wavefront_state.queue_pool.get_id_ptr<lens_queue_t>();
             d_lens_queue_count = wavefront_state.queue_pool.get_count_ptr<lens_queue_t>();
-            d_x_sample = wavefront_state.film_pool.get<x_sample_t>();
             d_n_work_item_issued = wavefront_state.d_n_work_item_issued;
             d_pixel_id = wavefront_state.ray_pool.get<pixel_id_t>();
             d_random_device = wavefront_state.ray_pool.get<random_device_t>();

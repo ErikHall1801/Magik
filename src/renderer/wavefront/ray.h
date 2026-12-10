@@ -43,6 +43,8 @@ namespace magik
         size_t size_of_d_count_block = 0;
         size_t size_of_d_id_block = 0;
 
+        size_t n_queue = sizeof...(T_queue);
+
         static constexpr size_t align_up(size_t x)
         {
             return (x + 255) & ~(255);

@@ -1204,6 +1204,7 @@ typedef struct MAGIK_ALIGN8 magik_event_performance_statistics_submission_t
     magik_event_header_t header;
     float latest_total_ms;
     float latest_wavefront_ms;
+
     uint64_t total_borrow_registry_host;
     uint64_t total_borrow_registry_device;
     uint64_t total_borrow_registry_pinned;
@@ -1212,6 +1213,17 @@ typedef struct MAGIK_ALIGN8 magik_event_performance_statistics_submission_t
     uint64_t total_wavefront_film_pool;
     uint64_t total_wavefront_queue_pool;
     uint64_t total_render_framebuffer;
+
+    uint32_t work_queue_count;
+    uint32_t lens_queue_count;
+    uint32_t initial_conditions_queue_count;
+    uint32_t advance_A_queue_count;
+    uint32_t advance_B_queue_count;
+    uint32_t intersect_queue_count;
+    uint32_t bxdf_queue_count;
+    uint32_t redistribute_queue_count;
+    uint32_t free_queue_count;
+    uint32_t complete_queue_count;
 } magik_event_performance_statistics_submission_t;
 
 // ################################################
