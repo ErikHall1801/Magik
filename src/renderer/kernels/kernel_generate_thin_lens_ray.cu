@@ -69,7 +69,7 @@ namespace magik
         // Logic for making the ray dir and orig. 
         vec3f ray_dir, ray_orig;
 
-        vec3f sensor_pos = generate_z_aligned_sensor_position(pixel_id, args.sensor_diagonal_mm, args.x_resolution, args.y_resolution, &args.d_random_device[ray_id]);
+        vec3f sensor_pos = generate_z_aligned_sensor_position(args.sensor_diagonal_mm, pixel_id, args.x_resolution, args.y_resolution, &args.d_random_device[ray_id]);
         vec3f sensor_dir = vec3f{0.0f, 0.0f, -1.0f};
 
         magik::generate_thin_lens_ray(&ray_dir, &ray_orig, sensor_dir, sensor_pos, args.focal_length);

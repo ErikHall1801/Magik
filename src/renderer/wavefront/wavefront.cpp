@@ -76,7 +76,7 @@ namespace magik
         wavefront_state.film_pool_x_resolution = x_resolution_target;
         wavefront_state.film_pool_y_resolution = y_resolution_target;
         wavefront_state.n_isi_bin = n_isi_bin;
-        wavefront_state.ray_pool_capacity = render_settings.ray_pool_capacity;
+        wavefront_state.ray_pool_capacity = x_resolution_target * y_resolution_target; // render_settings.ray_pool_capacity;
 
         release_wavefront_state(&wavefront_state.arena, user_stream);
         allocate_wavefront_state_async(wavefront_state, user_stream);
@@ -136,7 +136,7 @@ namespace magik
             args.wavefront_state.iteration++;
         }
 
-        args.wavefront_state.queue_ceiling = args.stage.render_settings.ray_pool_capacity;
+        args.wavefront_state.queue_ceiling = args.wavefront_state.ray_pool_capacity;
 
         args.wavefront_state.queue_pool.zero_count_async<complete_queue_t>(args.user_stream);
 
