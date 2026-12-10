@@ -15,6 +15,9 @@ namespace magik
         uint32_t* d_advance_B_queue_id = nullptr;
         uint32_t* d_complete_queue_count = nullptr;
         uint32_t* d_complete_queue_id = nullptr;
+        
+        uint32_t* d_pixel_id = nullptr;
+        uint32_t* d_x_sample = nullptr;
 
         uint32_t n_geodesic_step_limit;
         uint32_t n_reflected_limit;
@@ -30,6 +33,9 @@ namespace magik
             d_complete_queue_count = wavefront_state.queue_pool.get_count_ptr<complete_queue_t>();
             d_complete_queue_id = wavefront_state.queue_pool.get_id_ptr<complete_queue_t>();
 
+            d_pixel_id = wavefront_state.ray_pool.get<pixel_id_t>();
+            d_x_sample = wavefront_state.film_pool.get<x_sample_t>();
+
             n_geodesic_step_limit = render_settings.n_geodesic_step_limit;
             n_reflected_limit = render_settings.n_reflected_limit;
         }
@@ -40,6 +46,7 @@ namespace magik
         uint32_t queue_index = blockIdx.x * blockDim.x + threadIdx.x;
         if(queue_index >= *args.d_advance_A_queue_count) return;
         uint32_t ray_id = args.d_advance_A_queue_id[queue_index];
+        uint32_t pixel_id = args.d_pixel_id[ray_id];
 
         uint32_t n_geodesic_step = args.d_n_geodesic_step[ray_id];
         uint32_t n_reflected = args.d_n_reflected[ray_id];
@@ -56,6 +63,7 @@ namespace magik
         {
             slot = atomicAdd(args.d_complete_queue_count, 1);
             args.d_complete_queue_id[slot] = ray_id;
+            atomicAdd(&args.d_x_sample[pixel_id], 1);
         }
         else
         {
