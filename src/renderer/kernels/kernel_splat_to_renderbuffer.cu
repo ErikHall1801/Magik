@@ -18,8 +18,6 @@ namespace magik
         color_pipeline_descriptor_t color_pipeline_descriptor;
 
         uint32_t n_isi_bin;
-        float max_wavelength_nm;
-        float min_wavelength_nm;
         uint32_t* d_x_sample;
 
         __host__ void create(wavefront_state_t& wavefront_state, color_settings_t& color_settings, color_pipeline_descriptor_t& host_color_pipeline_descriptor, float* d_target_buffer)
@@ -32,8 +30,6 @@ namespace magik
             color_pipeline_descriptor = host_color_pipeline_descriptor;
 
             n_isi_bin = color_settings.n_isi_bin;
-            max_wavelength_nm = color_settings.isi_max_wavelength_nm;
-            min_wavelength_nm = color_settings.isi_min_wavelength_nm;
             d_x_sample = wavefront_state.film_pool.get<x_sample_t>();
         }
     };

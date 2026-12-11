@@ -129,6 +129,16 @@ namespace magik
 
     struct x_sample_t { using type = uint32_t; uint32_t n_dimension = 1; };
 
+    struct last_noise_test_scene_color_t { using type = vec3f; uint32_t n_dimension = 1; };
+
+    struct batch_mean_square_sum_t { using type = vec3f; uint32_t n_dimension = 1; };
+
+    struct last_noise_test_x_sample_t { using type = uint32_t; uint32_t n_dimension = 1; };
+
+    struct n_batch_t { using type = uint32_t; uint32_t n_dimension = 1; };
+
+    struct has_converged_t { using type = bool; uint32_t n_dimension = 1; };
+
     // Spectral 
     struct sensor_wavelength_nm_t { using type = float; uint32_t n_dimension = 1; };
 

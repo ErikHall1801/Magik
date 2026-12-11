@@ -14,7 +14,7 @@ namespace magik
 
     using ray_pool_layout = soa_pool_t<pixel_id_t, sensor_wavelength_nm_t, throughput_t, spectral_radiance_t, random_device_t, initial_observer_spatial_direction_t, initial_observer_spatial_position_t, initial_four_vector_contraction_t, affine_parameter_t, delta_affine_parameter_t, current_four_position_t, current_four_momentum_t, next_four_position_t, next_four_momentum_t, momentum_derivative_start_t, momentum_derivative_end_t, hit_matter_slot_t, hit_normal_t, n_geodesic_step_t, n_reflected_t>;
 
-    using film_pool_layout = soa_pool_t<intrinsic_spectral_irradiance_t, x_sample_t>;
+    using film_pool_layout = soa_pool_t<intrinsic_spectral_irradiance_t, x_sample_t, last_noise_test_scene_color_t, batch_mean_square_sum_t, last_noise_test_x_sample_t, n_batch_t, has_converged_t>;
 
     typedef enum e_magik_wavefront_state_update_policy_types : uint32_t
     {
@@ -32,7 +32,7 @@ namespace magik
 
         uint32_t queue_ceiling = 0;
         uint32_t iteration = 0;
- 
+
         size_t total_size_queue_pool = 0;
         size_t total_size_ray_pool = 0;
         size_t total_size_film_pool = 0;

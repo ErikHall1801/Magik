@@ -61,8 +61,13 @@ namespace magik
 
         wavefront_state.film_pool.memset_async<intrinsic_spectral_irradiance_t>(user_stream, n_element, 0x0);
         wavefront_state.film_pool.memset_async<x_sample_t>(user_stream, n_element, 0x0);
+        wavefront_state.film_pool.memset_async<last_noise_test_scene_color_t>(user_stream, n_element, 0x0);
+        wavefront_state.film_pool.memset_async<batch_mean_square_sum_t>(user_stream, n_element, 0x0);
+        wavefront_state.film_pool.memset_async<last_noise_test_x_sample_t>(user_stream, n_element, 0x0);
+        wavefront_state.film_pool.memset_async<n_batch_t>(user_stream, n_element, 0x0);
+        wavefront_state.film_pool.memset_async<has_converged_t>(user_stream, n_element, 0x0);
 
-        launch_kernel_generate_work_queue_temp(wavefront_state, user_stream, render_settings);
+        launch_kernel_generate_work_queue_async(wavefront_state, user_stream, render_settings);
     }
 
     static void realloc_wavefront_state(wavefront_state_t& wavefront_state, cudaStream_t user_stream, render_settings_t& render_settings, uint32_t x_resolution_target, uint32_t y_resolution_target, uint32_t n_isi_bin)
@@ -152,7 +157,7 @@ namespace magik
 
         for(uint32_t i = 0; i < 8; i++)
         {
-            launch_kernel_assign_from_work_queue(args.wavefront_state, args.user_stream, args.stage.render_settings);
+            launch_kernel_assign_from_work_queue_async(args.wavefront_state, args.user_stream, args.stage.render_settings);
 
             launch_kernel_generate_thin_lens_ray_async(args.wavefront_state, args.user_stream, args.stage, args.color_pipeline);
 
@@ -171,6 +176,11 @@ namespace magik
             args.wavefront_state.queue_pool.swap_queues<advance_A_queue_t, advance_B_queue_t>();
 
             args.wavefront_state.iteration++;
+        }
+
+        if((args.wavefront_state.iteration % args.stage.render_settings.noise_test_interval) == 0)
+        {
+            launch_kernel_check_convergence_sync(args.wavefront_state, args.user_stream, args.stage.render_settings, args.color_pipeline);
         }
 
         uint32_t advance_A_queue_count, complete_queue_count, work_queue_count, free_queue_count;
