@@ -57,6 +57,7 @@ add_library(magik SHARED
 
     # Utility
         # cuda
+        src/utility/cuda/device_algorithms.cu
 
         # error
 
@@ -124,6 +125,10 @@ set_target_properties(magik PROPERTIES
 # Suppress static CRT conflicts caused by the static CUDA runtime in MSVC
 if(MSVC)
     target_link_options(magik PRIVATE /NODEFAULTLIB:LIBCMT /NODEFAULTLIB:LIBCMTD)
+    target_compile_options(magik PRIVATE
+        $<$<COMPILE_LANGUAGE:CUDA>:-Xcompiler=/Zc:preprocessor>
+        $<$<COMPILE_LANGUAGE:CXX>:/Zc:preprocessor>
+    )
 endif()
 
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")

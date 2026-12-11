@@ -8,6 +8,7 @@
 #include "kernel_enforce_ray_limits.cuh"
 #include "kernel_redistribute_radiance.cuh" 
 #include "utility_kernels.cuh"
+#include "device_algorithms.cuh"
 
 namespace magik
 {
@@ -26,7 +27,7 @@ namespace magik
         size_t total_size_ray_pool = wavefront_state.ray.pool.total_bytes(wavefront_state.ray.capacity);
         size_t total_size_film_pool = wavefront_state.film.pool.total_bytes(n_element);
         size_t total_size_adaptive_sampler_pool = wavefront_state.adaptive_sampler.pool.total_bytes(n_element);
-        size_t total_size_cub_scratch = n_element;
+        size_t total_size_cub_scratch = query_active_pixel_compaction_scratch_bytes(n_element);
         total_size_bytes += align_up(total_size_queue_pool + total_size_ray_pool + total_size_film_pool + total_size_adaptive_sampler_pool + total_size_cub_scratch + sizeof(unsigned long long)*2);
 
         wavefront_state.memory.arena = device_arena_create_async(user_stream, total_size_bytes);
@@ -72,11 +73,12 @@ namespace magik
         wavefront_state.adaptive_sampler.pool.memset_async<batch_mean_square_sum_t>(user_stream, n_element, 0x0);
         wavefront_state.adaptive_sampler.pool.memset_async<last_noise_test_x_sample_t>(user_stream, n_element, 0x0);
         wavefront_state.adaptive_sampler.pool.memset_async<n_batch_t>(user_stream, n_element, 0x0);
-        wavefront_state.adaptive_sampler.pool.memset_async<has_converged_t>(user_stream, n_element, 0x0);
+        wavefront_state.adaptive_sampler.pool.memset_async<needs_samples_t>(user_stream, n_element, 0x0);
 
         wavefront_state.adaptive_sampler.n_advance_since_noise_test = 0;
         check_cuda_errors(cudaMemsetAsync(wavefront_state.adaptive_sampler.d_n_work_item_issued, 0x0, sizeof(unsigned long long), user_stream));
-        check_cuda_errors(cudaMemsetAsync(wavefront_state.adaptive_sampler.d_n_active, 0x0, sizeof(unsigned long long), user_stream));
+        wavefront_state.adaptive_sampler.pool.memset_async<needs_samples_t>(user_stream, n_element, 0x01);
+        launch_active_pixel_compaction_async(wavefront_state.adaptive_sampler.d_cub_scratch, wavefront_state.memory.total_size_cub_scratch, wavefront_state.adaptive_sampler.pool.get<needs_samples_t>(), wavefront_state.adaptive_sampler.pool.get<active_pixel_t>(), wavefront_state.adaptive_sampler.d_n_active, n_element, user_stream);
 
         launch_kernel_generate_work_queue_async(wavefront_state, user_stream, render_settings);
     }
@@ -122,13 +124,13 @@ namespace magik
 
         wavefront_state.statistics.paths_in_flight = wavefront_state.ray.capacity - complete_queue_count - work_queue_count - free_queue_count;
         wavefront_state.statistics.paths_started = queue_array[i_lens + stride_to_count_copies];
-        wavefront_state.statistics.paths_finished = queue_array[i_free + stride_to_count_copies];
-        wavefront_state.statistics.slots_retired = queue_array[i_complete + stride_to_count_copies];
+        wavefront_state.statistics.paths_finished = queue_array[i_free];
+        wavefront_state.statistics.slots_retired = queue_array[i_complete];
 
         wavefront_state.statistics.work_items_processed = queue_array[i_work + stride_to_count_copies];
         wavefront_state.statistics.lens_items_processed = queue_array[i_lens + stride_to_count_copies];
         wavefront_state.statistics.initial_conditions_processed = queue_array[i_initial_conditions + stride_to_count_copies];
-        wavefront_state.statistics.advance_items_processed = queue_array[i_advance_A + stride_to_count_copies];
+        wavefront_state.statistics.advance_items_processed = queue_array[i_advance_A + stride_to_count_copies] + queue_array[i_advance_B + stride_to_count_copies];
         wavefront_state.statistics.intersect_items_processed = queue_array[i_intersect + stride_to_count_copies];
         wavefront_state.statistics.bxdf_items_processed = queue_array[i_bxdf + stride_to_count_copies];
         wavefront_state.statistics.redistribute_items_processed = queue_array[i_redistribute + stride_to_count_copies];
@@ -190,7 +192,8 @@ namespace magik
 
         if(args.wavefront_state.adaptive_sampler.n_advance_since_noise_test >= args.stage.render_settings.noise_test_interval)
         {
-            launch_kernel_check_convergence_sync(args.wavefront_state, args.user_stream, args.stage.render_settings, args.color_pipeline);
+            launch_kernel_check_convergence_async(args.wavefront_state, args.user_stream, args.stage.render_settings, args.color_pipeline);
+            launch_active_pixel_compaction_async(args.wavefront_state.adaptive_sampler.d_cub_scratch, args.wavefront_state.memory.total_size_cub_scratch, args.wavefront_state.adaptive_sampler.pool.get<needs_samples_t>(), args.wavefront_state.adaptive_sampler.pool.get<active_pixel_t>(), args.wavefront_state.adaptive_sampler.d_n_active, size_t(args.wavefront_state.film.x_resolution)*size_t(args.wavefront_state.film.y_resolution), args.user_stream);
             args.wavefront_state.adaptive_sampler.n_advance_since_noise_test = 0;
         }
 

@@ -137,7 +137,9 @@ namespace magik
 
     struct n_batch_t { using type = uint32_t; uint32_t n_dimension = 1; };
 
-    struct has_converged_t { using type = bool; uint32_t n_dimension = 1; };
+    struct needs_samples_t { using type = bool; uint32_t n_dimension = 1; };
+
+    struct active_pixel_t { using type = uint32_t; uint32_t n_dimension = 1; };
 
     // Spectral 
     struct sensor_wavelength_nm_t { using type = float; uint32_t n_dimension = 1; };

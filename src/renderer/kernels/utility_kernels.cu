@@ -24,9 +24,6 @@ namespace magik
 
     struct kernel_assign_from_work_queue_t
     {
-        uint32_t x_sample_max;
-        uint64_t n_pixel;
-
         uint32_t* d_complete_queue_id;
         uint32_t* d_complete_queue_count;
         uint32_t* d_work_queue_id;
@@ -38,14 +35,14 @@ namespace magik
         unsigned long long* d_n_work_item_issued; 
         uint32_t* d_pixel_id;
         curandState_t* d_random_device;
+        uint32_t* d_active_pixel;
+        unsigned long long* d_n_active;
 
         __host__ void create(wavefront_state_t& wavefront_state, render_settings_t& render_settings)
         {
             auto& ray_pool = wavefront_state.ray.pool;
             auto& queue_pool = wavefront_state.queue.pool;
 
-            x_sample_max = render_settings.x_sample_max;
-            n_pixel = uint64_t(wavefront_state.film.x_resolution) * uint64_t(wavefront_state.film.y_resolution);
             d_complete_queue_id = queue_pool.get_id_ptr<complete_queue_t>();
             d_complete_queue_count = queue_pool.get_count_ptr<complete_queue_t>();
             d_work_queue_id = queue_pool.get_id_ptr<work_queue_t>();
@@ -53,9 +50,11 @@ namespace magik
             d_work_queue_count_total = d_work_queue_count + queue_pool.n_queue;
             d_lens_queue_id = queue_pool.get_id_ptr<lens_queue_t>();
             d_lens_queue_count = queue_pool.get_count_ptr<lens_queue_t>();
-            d_n_work_item_issued = d_n_work_item_issued;
+            d_n_work_item_issued = wavefront_state.adaptive_sampler.d_n_work_item_issued;;
             d_pixel_id = ray_pool.get<pixel_id_t>();
             d_random_device = ray_pool.get<random_device_t>();
+            d_active_pixel = wavefront_state.adaptive_sampler.pool.get<active_pixel_t>();
+            d_n_active = wavefront_state.adaptive_sampler.d_n_active;
         }
     };
 
@@ -66,15 +65,16 @@ namespace magik
         if(queue_index >= *args.d_work_queue_count) return;
         uint32_t ray_id = args.d_work_queue_id[queue_index];
 
-        unsigned long long item = atomicAdd(args.d_n_work_item_issued, 1ull);
-        if(item >= args.n_pixel * args.x_sample_max)
+        unsigned long long n_active = *args.d_n_active;
+        if(n_active == 0)
         {
             uint32_t slot = atomicAdd(args.d_complete_queue_count, 1);
             args.d_complete_queue_id[slot] = ray_id;
             return;
         }
 
-        args.d_pixel_id[ray_id] = static_cast<uint32_t>(item % args.n_pixel);
+        unsigned long long item = atomicAdd(args.d_n_work_item_issued, 1ull);
+        args.d_pixel_id[ray_id] = args.d_active_pixel[item % n_active];
         curand_init(clock64(), ray_id, 0, &args.d_random_device[ray_id]);
 
         uint32_t slot = atomicAdd(args.d_lens_queue_count, 1);
@@ -113,7 +113,7 @@ namespace magik
         vec3f* d_batch_mean_square_sum;
         uint32_t* d_last_noise_test_x_sample;
         uint32_t* d_n_batch;
-        bool* d_has_converged;
+        bool* d_needs_samples;
 
         __host__ void create(wavefront_state_t& wavefront_state, render_settings_t& render_settings, color_pipeline_descriptor_t& color_pipeline_descriptor)
         {
@@ -136,7 +136,7 @@ namespace magik
             d_batch_mean_square_sum = adaptive_sampler_pool.get<batch_mean_square_sum_t>();
             d_last_noise_test_x_sample = adaptive_sampler_pool.get<last_noise_test_x_sample_t>();
             d_n_batch = adaptive_sampler_pool.get<n_batch_t>();
-            d_has_converged = adaptive_sampler_pool.get<has_converged_t>();
+            d_needs_samples = adaptive_sampler_pool.get<needs_samples_t>();
         }
     };
 
@@ -154,7 +154,7 @@ namespace magik
         isi_args.ray_id = pixel_id;
         isi_args.d_intrinsic_spectral_irradiance = args.d_intrinsic_spectral_irradiance;
         isi_args.isi_to_scene_referred_weights = args.color_pipeline.isi_to_scene_referred_weights;
-        isi_args.x_sample = 0;
+        isi_args.x_sample = 1;
 
         vec3f now_scene_color = intrinsic_spectral_irradiance_to_scene_color(isi_args);
         vec3f delta = now_scene_color - args.d_last_noise_test_scene_color[pixel_id];
@@ -166,14 +166,14 @@ namespace magik
 
         if(x_sample >= args.x_sample_max)
         {
-            args.d_has_converged[pixel_id] = true;
+            args.d_needs_samples[pixel_id] = false;
             return;
         }
 
         uint32_t n_batch = args.d_n_batch[pixel_id];
         if(x_sample < args.x_sample_min || n_batch < 2)
         {
-            args.d_has_converged[pixel_id] = false;
+            args.d_needs_samples[pixel_id] = true;
             return;
         }
 
@@ -183,13 +183,13 @@ namespace magik
         vec3f sigma2 = (args.d_batch_mean_square_sum[pixel_id] - vec3f{x_samplef, x_samplef, x_samplef} * mean*mean) / (n_batch_f - 1.0f);
         sigma2 = vec3f{fmaxf(sigma2.x, 0.0f), fmaxf(sigma2.y, 0.0f), fmaxf(sigma2.z, 0.0f)};
         vec3f error = vec3f{sqrtf(sigma2.x / x_samplef), sqrtf(sigma2.y / x_samplef), sqrtf(sigma2.z / x_samplef)};
-        vec3f rel_error = error / vec3f{fmaxf(mean.x, args.noise_floor), fmaxf(mean.y, args.noise_floor), fmaxf(mean.z, args.noise_floor)};
+        vec3f rel_error = error / vec3f{fmaxf(fabsf(mean.x), args.noise_floor), fmaxf(fabsf(mean.y), args.noise_floor), fmaxf(fabsf(mean.z), args.noise_floor)};
         float rel_errorf = fmaxf(fmaxf(rel_error.x, rel_error.y), rel_error.z);
 
-        args.d_has_converged[pixel_id] = rel_errorf <= args.noise_threshold;
+        args.d_needs_samples[pixel_id] = rel_errorf > args.noise_threshold;
     }
 
-    void launch_kernel_check_convergence_sync(wavefront_state_t& wavefront_state, cudaStream_t user_stream, render_settings_t& render_settings, color_pipeline_descriptor_t& color_pipeline_descriptor)
+    void launch_kernel_check_convergence_async(wavefront_state_t& wavefront_state, cudaStream_t user_stream, render_settings_t& render_settings, color_pipeline_descriptor_t& color_pipeline_descriptor)
     {
         dim3 threads_per_block = dim3(render_settings.threads_per_block_x, render_settings.threads_per_block_y, 1);
         dim3 n_block = magik::compute_n_blocks(wavefront_state.film.x_resolution, wavefront_state.film.y_resolution, render_settings.threads_per_block_x, render_settings.threads_per_block_y);
@@ -198,7 +198,6 @@ namespace magik
         args.create(wavefront_state, render_settings, color_pipeline_descriptor);
 
         kernel_check_convergence<<<n_block, threads_per_block, 0, user_stream>>>(args);
-        check_cuda_errors(cudaStreamSynchronize(user_stream));
         check_cuda_errors(cudaGetLastError());
     }
 }

@@ -39,6 +39,8 @@ namespace magik
 
     __device__ __inline__ static vec3f intrinsic_spectral_irradiance_to_scene_color(intrinsic_spectral_irradiance_to_color_args_t args)
     {
+        if(args.x_sample == 0){return vec3f{};}
+
         size_t spectral_irradiance_id = (size_t)args.ray_id * args.n_isi_bin;
         vec3f result_color = vec3f{0.0f, 0.0f, 0.0f}, cmf_weights = vec3f{0.0f, 0.0f, 0.0f};
         float x_intrinsic_spectral_irradiance = 0.0f;
@@ -50,7 +52,7 @@ namespace magik
             result_color += vec3f{x_intrinsic_spectral_irradiance, x_intrinsic_spectral_irradiance, x_intrinsic_spectral_irradiance} * cmf_weights;
         }
 
-        return result_color / static_cast<float>(args.x_sample + 1);
+        return result_color / static_cast<float>(args.x_sample);
     }
 
     template<e_magik_view_transform_types T> __device__ __inline__ static vec3f scene_to_display_referred_color(typename generic_view_transform_t<T>::params_t view_transform_params, vec3f scene_color, const color_pipeline_descriptor_t& descriptor)
