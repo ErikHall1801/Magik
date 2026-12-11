@@ -691,7 +691,7 @@ namespace magik
             [](command_context_t ctx, const magik_command_set_noise_threshold_and_floor_t& cmd)
             {
                 raise_update_policy(ctx.wavefront_update_policy, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
-                if((cmd.noise_threshold < 0.0f) || (cmd.noise_floor < 0.0f) || (cmd.noise_threshold < cmd.noise_floor) || (cmd.noise_floor == 0.0f)) {warning(ctx, cmd.header, MAGIK_RESULT_INVALID_VALUE_RANGE); return; }
+                if((cmd.noise_threshold < 0.0f) || (cmd.noise_floor < 0.0f) || (cmd.noise_floor == 0.0f)) {warning(ctx, cmd.header, MAGIK_RESULT_INVALID_VALUE_RANGE); return; }
                 ctx.stage.render_settings.noise_threshold = cmd.noise_threshold;
                 ctx.stage.render_settings.noise_floor = cmd.noise_floor;
             }
@@ -704,16 +704,6 @@ namespace magik
                 raise_update_policy(ctx.wavefront_update_policy, MAGIK_WAVEFRONT_UPDATE_POLICY_REALLOC);
                 if(cmd.capacity == 0 || isnan(cmd.capacity) || isinf(cmd.capacity)) {warning(ctx, cmd.header, MAGIK_RESULT_INVALID_VALUE_RANGE); return; }
                 ctx.stage.render_settings.ray_pool_capacity = cmd.capacity;
-            }
-        ),
-
-        command<MAGIK_COMMAND_SET_NOISE_TEST_INTERVAL, MAGIK_MUTATING>
-        (
-            [](command_context_t ctx, const magik_command_set_noise_test_interval_t& cmd)
-            {
-                raise_update_policy(ctx.wavefront_update_policy, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
-                if(cmd.interval == 0 || isnan(cmd.interval) || isinf(cmd.interval)) {warning(ctx, cmd.header, MAGIK_RESULT_INVALID_VALUE_RANGE); return; }
-                ctx.stage.render_settings.noise_test_interval = cmd.interval;
             }
         ),
 

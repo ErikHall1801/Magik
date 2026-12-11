@@ -687,13 +687,6 @@ typedef enum e_magik_cqs_command_types
     MAGIK_COMMAND_SET_RAY_POOL_CAPACITY = 8102,
 
     /**
-    * @brief Magik uses the second momentum method to estimate the error in a pixel's color. The error is computed and compared agains the user 
-    * chosen noise threshold on a periodic basis set by this command. The computation, comparison and possible eviction of ray's from the 
-    * wavefront are not for free. A good default value is 32. This commands range is [1-Inf]. This is an advanced setting !
-    */
-    MAGIK_COMMAND_SET_NOISE_TEST_INTERVAL = 8200,
-
-    /**
     * @brief Magik's wavefront sampler works by evolving a ray pool through the various path tracing stages, such as advancing the geodesic, TLAS
     * BLAS intersection tests or the bxdf. At each step ray's might be evicted from the pool for various reasons. They may have converged, hit nothing
     * or run out of steps. Instead of letting the pool drain Magik will keep refill the pool to capacity once its occupancy has dropped below the 
@@ -704,7 +697,7 @@ typedef enum e_magik_cqs_command_types
     * This commands range is [0-1]. 
     * This is considered an advanced setting ! 
     */
-    MAGIK_COMMAND_SET_REFILL_THRESHOLD = 8201,
+    MAGIK_COMMAND_SET_REFILL_THRESHOLD = 8200,
 
     /**
     * @brief Magik's wavefront sampler is composed of various internal queue's which hold ray id's. Over time the queue's become increasingly
@@ -713,7 +706,7 @@ typedef enum e_magik_cqs_command_types
     * The value is normalized [0-1] where 1 means a sort only happens when the queue has reached maximum possible disorder. A good default value 
     * is [TO BE DETERMINED]. This commands range is [0-1]. This is an advanced setting !  
     */
-    MAGIK_COMMAND_SET_SORT_ENTROPY_THRESHOLD = 8202,
+    MAGIK_COMMAND_SET_SORT_ENTROPY_THRESHOLD = 8201,
 
     /**
     * @brief Magik uses an entropy-like metric to determine how disordered the wavefront's queue's are. Taking these periodic measurements is not 
@@ -722,7 +715,7 @@ typedef enum e_magik_cqs_command_types
     * by N steps. 
     * A decent default value is 128. This commands range is [0-Inf]. This is considered an advanced setting ! 
     */
-    MAGIK_COMMAND_SET_QUEUE_ENTROPY_MEASUREMENT_INTERVAL = 8203,
+    MAGIK_COMMAND_SET_QUEUE_ENTROPY_MEASUREMENT_INTERVAL = 8202,
 
     /**
     * @brief The morton hierarchy is used by Magik to determine where ray's draw work from during the refilling process. The hierarchy imagines a spatial
@@ -730,7 +723,7 @@ typedef enum e_magik_cqs_command_types
     * on. Since many rays might attempt to draw work at once atomic operations are used. Smaller leaf sizes reduce contention between threads. Larger cells
     * draw work from more regions of the image, allowing for quicker decisions. A good default value is 4x4. This is considered an advanced setting ! 
     */
-    MAGIK_COMMAND_SET_MORTON_LEAF_CELL_SIZE = 8204,
+    MAGIK_COMMAND_SET_MORTON_LEAF_CELL_SIZE = 8203,
 } e_magik_cqs_command_types;
 
 /**
@@ -1060,12 +1053,6 @@ typedef struct MAGIK_ALIGN8 magik_command_set_ray_pool_capacity_t
     magik_command_header_t header;
     uint32_t capacity;
 } magik_command_set_ray_pool_capacity_t;
-
-typedef struct MAGIK_ALIGN8 magik_command_set_noise_test_interval_t
-{
-    magik_command_header_t header;
-    uint32_t interval;
-} magik_command_set_noise_test_interval_t;
 
 typedef struct MAGIK_ALIGN8 magik_command_set_refill_threshold_t
 {

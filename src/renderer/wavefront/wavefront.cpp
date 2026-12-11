@@ -38,6 +38,7 @@ namespace magik
 
         wavefront_state.adaptive_sampler.d_n_work_item_issued = (unsigned long long*)device_arena_push(&wavefront_state.memory.arena, sizeof(unsigned long long));
         wavefront_state.adaptive_sampler.d_n_active = (unsigned long long*)device_arena_push(&wavefront_state.memory.arena, sizeof(unsigned long long));
+        wavefront_state.adaptive_sampler.d_cub_scratch = device_arena_push(&wavefront_state.memory.arena, total_size_cub_scratch);
 
         wavefront_state.memory.total_size_queue_pool = total_size_queue_pool;
         wavefront_state.memory.total_size_ray_pool = total_size_ray_pool;
@@ -51,6 +52,8 @@ namespace magik
     static void reset_wavefront_state_async(wavefront_state_t& wavefront_state, cudaStream_t user_stream, render_settings_t& render_settings)
     {
         size_t n_element = size_t(wavefront_state.film.x_resolution) * size_t(wavefront_state.film.y_resolution);
+
+        wavefront_state.statistics.n_interation = 0;
 
         wavefront_state.queue.pool.reset_all_counts(user_stream);
         wavefront_state.queue.pool.set_count_async<work_queue_t>(n_element, user_stream);
@@ -73,9 +76,7 @@ namespace magik
         wavefront_state.adaptive_sampler.pool.memset_async<batch_mean_square_sum_t>(user_stream, n_element, 0x0);
         wavefront_state.adaptive_sampler.pool.memset_async<last_noise_test_x_sample_t>(user_stream, n_element, 0x0);
         wavefront_state.adaptive_sampler.pool.memset_async<n_batch_t>(user_stream, n_element, 0x0);
-        wavefront_state.adaptive_sampler.pool.memset_async<needs_samples_t>(user_stream, n_element, 0x0);
 
-        wavefront_state.adaptive_sampler.n_advance_since_noise_test = 0;
         check_cuda_errors(cudaMemsetAsync(wavefront_state.adaptive_sampler.d_n_work_item_issued, 0x0, sizeof(unsigned long long), user_stream));
         wavefront_state.adaptive_sampler.pool.memset_async<needs_samples_t>(user_stream, n_element, 0x01);
         launch_active_pixel_compaction_async(wavefront_state.adaptive_sampler.d_cub_scratch, wavefront_state.memory.total_size_cub_scratch, wavefront_state.adaptive_sampler.pool.get<needs_samples_t>(), wavefront_state.adaptive_sampler.pool.get<active_pixel_t>(), wavefront_state.adaptive_sampler.d_n_active, n_element, user_stream);
@@ -187,15 +188,11 @@ namespace magik
 
             args.wavefront_state.queue.pool.swap_queues<advance_A_queue_t, advance_B_queue_t>();
 
-            args.wavefront_state.adaptive_sampler.n_advance_since_noise_test++;
+            args.wavefront_state.statistics.n_interation++;
         }
 
-        if(args.wavefront_state.adaptive_sampler.n_advance_since_noise_test >= args.stage.render_settings.noise_test_interval)
-        {
-            launch_kernel_check_convergence_async(args.wavefront_state, args.user_stream, args.stage.render_settings, args.color_pipeline);
-            launch_active_pixel_compaction_async(args.wavefront_state.adaptive_sampler.d_cub_scratch, args.wavefront_state.memory.total_size_cub_scratch, args.wavefront_state.adaptive_sampler.pool.get<needs_samples_t>(), args.wavefront_state.adaptive_sampler.pool.get<active_pixel_t>(), args.wavefront_state.adaptive_sampler.d_n_active, size_t(args.wavefront_state.film.x_resolution)*size_t(args.wavefront_state.film.y_resolution), args.user_stream);
-            args.wavefront_state.adaptive_sampler.n_advance_since_noise_test = 0;
-        }
+        launch_kernel_check_convergence_async(args.wavefront_state, args.user_stream, args.stage.render_settings, args.color_pipeline);
+        launch_active_pixel_compaction_async(args.wavefront_state.adaptive_sampler.d_cub_scratch, args.wavefront_state.memory.total_size_cub_scratch, args.wavefront_state.adaptive_sampler.pool.get<needs_samples_t>(), args.wavefront_state.adaptive_sampler.pool.get<active_pixel_t>(), args.wavefront_state.adaptive_sampler.d_n_active, size_t(args.wavefront_state.film.x_resolution)*size_t(args.wavefront_state.film.y_resolution), args.user_stream);
 
         uint32_t advance_A_queue_count, complete_queue_count, work_queue_count, free_queue_count;
         fetch_queue_counts(advance_A_queue_count, complete_queue_count, work_queue_count, free_queue_count, args.wavefront_state, args.user_stream);

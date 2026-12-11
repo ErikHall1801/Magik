@@ -50,7 +50,6 @@ namespace magik
 
         struct adaptive_sampler_t
         {
-            uint32_t n_advance_since_noise_test = 0;
             unsigned long long* d_n_work_item_issued;
             unsigned long long* d_n_active;
             void* d_cub_scratch = nullptr;
@@ -69,6 +68,8 @@ namespace magik
 
         struct statistics_t
         {
+            uint64_t n_interation = 0;
+
             uint32_t paths_in_flight = 0;
             uint32_t paths_started = 0;
             uint32_t paths_finished = 0;
