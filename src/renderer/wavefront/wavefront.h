@@ -14,7 +14,9 @@ namespace magik
 
     using ray_pool_layout = soa_pool_t<pixel_id_t, sensor_wavelength_nm_t, throughput_t, spectral_radiance_t, random_device_t, initial_observer_spatial_direction_t, initial_observer_spatial_position_t, initial_four_vector_contraction_t, affine_parameter_t, delta_affine_parameter_t, current_four_position_t, current_four_momentum_t, next_four_position_t, next_four_momentum_t, momentum_derivative_start_t, momentum_derivative_end_t, hit_matter_slot_t, hit_normal_t, n_geodesic_step_t, n_reflected_t>;
 
-    using film_pool_layout = soa_pool_t<intrinsic_spectral_irradiance_t, x_sample_t, last_noise_test_scene_color_t, batch_mean_square_sum_t, last_noise_test_x_sample_t, n_batch_t, has_converged_t>;
+    using film_pool_layout = soa_pool_t<intrinsic_spectral_irradiance_t, x_sample_t>;
+
+    using adaptive_sampler_pool_layout = soa_pool_t<last_noise_test_scene_color_t, batch_mean_square_sum_t, last_noise_test_x_sample_t, n_batch_t, has_converged_t>;
 
     typedef enum e_magik_wavefront_state_update_policy_types : uint32_t
     {
@@ -25,38 +27,61 @@ namespace magik
 
     struct wavefront_state_t
     {
-        uint32_t film_pool_x_resolution = 0;
-        uint32_t film_pool_y_resolution = 0;
-        uint32_t n_isi_bin = 0;
-        uint32_t ray_pool_capacity = 0;
+        struct film_t
+        {
+            uint32_t x_resolution = 0;
+            uint32_t y_resolution = 0;
+            uint32_t n_isi_bin = 0;
+            film_pool_layout pool;
+        } film;
 
-        uint32_t queue_ceiling = 0;
-        uint32_t iteration = 0;
+        struct ray_t
+        {
+            uint32_t capacity = 0;
+            ray_pool_layout pool;
+        } ray;
 
-        size_t total_size_queue_pool = 0;
-        size_t total_size_ray_pool = 0;
-        size_t total_size_film_pool = 0;
-        device_mem_arena arena;
+        struct queue_t
+        {
+            bool is_render_complete = false;
+            uint32_t ceiling = 0;
+            queue_pool_layout pool;
+        } queue;
 
-        queue_pool_layout queue_pool;
-        ray_pool_layout ray_pool;
-        film_pool_layout film_pool;
-        unsigned long long* d_n_work_item_issued;
+        struct adaptive_sampler_t
+        {
+            uint32_t n_advance_since_noise_test = 0;
+            unsigned long long* d_n_work_item_issued;
+            unsigned long long* d_n_active;
+            void* d_cub_scratch = nullptr;
+            adaptive_sampler_pool_layout pool;
+        } adaptive_sampler;
 
-        uint32_t paths_in_flight;
-        uint32_t paths_started;
-        uint32_t paths_finished;
-        uint32_t slots_retired;
+        struct memory_t
+        {
+            size_t total_size_queue_pool = 0;
+            size_t total_size_ray_pool = 0;
+            size_t total_size_film_pool = 0;
+            size_t total_size_adaptive_sampler_pool = 0;
+            size_t total_size_cub_scratch = 0;
+            device_mem_arena arena;
+        } memory;
 
-        uint32_t work_items_processed;
-        uint32_t lens_items_processed;
-        uint32_t initial_conditions_processed;
-        uint32_t advance_items_processed;
-        uint32_t intersect_items_processed;
-        uint32_t bxdf_items_processed;
-        uint32_t redistribute_items_processed;
+        struct statistics_t
+        {
+            uint32_t paths_in_flight = 0;
+            uint32_t paths_started = 0;
+            uint32_t paths_finished = 0;
+            uint32_t slots_retired = 0;
 
-        bool is_work_done = false;
+            uint32_t work_items_processed = 0;
+            uint32_t lens_items_processed = 0;
+            uint32_t initial_conditions_processed = 0;
+            uint32_t advance_items_processed = 0;
+            uint32_t intersect_items_processed = 0;
+            uint32_t bxdf_items_processed = 0;
+            uint32_t redistribute_items_processed = 0;
+        } statistics;
     };
 
     struct update_wavefront_state_t

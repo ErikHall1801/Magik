@@ -124,14 +124,14 @@ namespace magik
     struct set_activity_t
     {
         magik_render_manager::activity_t& activity_args;
-        bool& is_work_done;
+        bool& is_render_complete;
 
         static MAGIK_HOST set_activity_t create(magik_render_manager* manager)
         {
             return
             {
                 .activity_args = manager->activity,
-                .is_work_done = manager->wavefront_state.is_work_done
+                .is_render_complete = manager->wavefront_state.queue.is_render_complete
             };
         }
     };
@@ -146,7 +146,7 @@ namespace magik
             return;
         }
         
-        if(args.is_work_done)
+        if(args.is_render_complete)
         {
             args.activity_args.type = MAGIK_IDLE;
             std::this_thread::sleep_for(std::chrono::milliseconds(100));
@@ -260,7 +260,7 @@ namespace magik
             return
             {
                 manager->render_framebuffer,
-                &manager->wavefront_state.arena,
+                &manager->wavefront_state.memory.arena,
                 static_cast<cudaStream_t>(manager->cuda_stream),
                 manager->cqs_streams.borrow_registry
             };
@@ -297,22 +297,22 @@ namespace magik
                 manager->performance_statistics.total_borrow_registry_device = sum_memory_usage_by_type<MAGIK_CQS_MEMORY_CUDA_DEVICE>(manager->cqs_streams.borrow_registry);
                 manager->performance_statistics.total_borrow_registry_pinned = sum_memory_usage_by_type<MAGIK_CQS_MEMORY_CUDA_HOST_PINNED>(manager->cqs_streams.borrow_registry);
                 manager->performance_statistics.total_borrow_registry_unified = sum_memory_usage_by_type<MAGIK_CQS_MEMORY_CUDA_UNIFIED>(manager->cqs_streams.borrow_registry);
-                manager->performance_statistics.total_wavefront_ray_pool = manager->wavefront_state.total_size_ray_pool;
-                manager->performance_statistics.total_wavefront_film_pool = manager->wavefront_state.total_size_film_pool;
-                manager->performance_statistics.total_wavefront_queue_pool = manager->wavefront_state.total_size_queue_pool;
+                manager->performance_statistics.total_wavefront_ray_pool = manager->wavefront_state.memory.total_size_ray_pool;
+                manager->performance_statistics.total_wavefront_film_pool = manager->wavefront_state.memory.total_size_film_pool;
+                manager->performance_statistics.total_wavefront_queue_pool = manager->wavefront_state.memory.total_size_queue_pool;
                 manager->performance_statistics.total_render_framebuffer = 0;
 
-                manager->performance_statistics.paths_in_flight = manager->wavefront_state.paths_in_flight;
-                manager->performance_statistics.paths_started = manager->wavefront_state.paths_started;
-                manager->performance_statistics.paths_finished = manager->wavefront_state.paths_finished;
-                manager->performance_statistics.slots_retired = manager->wavefront_state.slots_retired;
-                manager->performance_statistics.work_items_processed = manager->wavefront_state.work_items_processed;
-                manager->performance_statistics.lens_items_processed = manager->wavefront_state.lens_items_processed;
-                manager->performance_statistics.initial_conditions_processed = manager->wavefront_state.initial_conditions_processed;
-                manager->performance_statistics.advance_items_processed = manager->wavefront_state.advance_items_processed;
-                manager->performance_statistics.intersect_items_processed = manager->wavefront_state.intersect_items_processed;
-                manager->performance_statistics.bxdf_items_processed = manager->wavefront_state.bxdf_items_processed;
-                manager->performance_statistics.redistribute_items_processed = manager->wavefront_state.redistribute_items_processed;
+                manager->performance_statistics.paths_in_flight = manager->wavefront_state.statistics.paths_in_flight;
+                manager->performance_statistics.paths_started = manager->wavefront_state.statistics.paths_started;
+                manager->performance_statistics.paths_finished = manager->wavefront_state.statistics.paths_finished;
+                manager->performance_statistics.slots_retired = manager->wavefront_state.statistics.slots_retired;
+                manager->performance_statistics.work_items_processed = manager->wavefront_state.statistics.work_items_processed;
+                manager->performance_statistics.lens_items_processed = manager->wavefront_state.statistics.lens_items_processed;
+                manager->performance_statistics.initial_conditions_processed = manager->wavefront_state.statistics.initial_conditions_processed;
+                manager->performance_statistics.advance_items_processed = manager->wavefront_state.statistics.advance_items_processed;
+                manager->performance_statistics.intersect_items_processed = manager->wavefront_state.statistics.intersect_items_processed;
+                manager->performance_statistics.bxdf_items_processed = manager->wavefront_state.statistics.bxdf_items_processed;
+                manager->performance_statistics.redistribute_items_processed = manager->wavefront_state.statistics.redistribute_items_processed;
             }
 
             splat_to_renderbuffer(splat_to_renderbuffer_t::create(manager));

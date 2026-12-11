@@ -18,67 +18,77 @@ namespace magik
             return (x+255) & ~(255);
         };
 
-        wavefront_state.film_pool.set_n_dimension<intrinsic_spectral_irradiance_t>(wavefront_state.n_isi_bin);
+        wavefront_state.film.pool.set_n_dimension<intrinsic_spectral_irradiance_t>(wavefront_state.film.n_isi_bin);
 
-        size_t n_element = size_t(wavefront_state.film_pool_x_resolution) * size_t(wavefront_state.film_pool_y_resolution);
+        size_t n_element = size_t(wavefront_state.film.x_resolution) * size_t(wavefront_state.film.y_resolution);
         size_t total_size_bytes = 0;
-        size_t total_size_queue_pool = wavefront_state.queue_pool.total_bytes(wavefront_state.ray_pool_capacity);
-        size_t total_size_ray_pool = wavefront_state.ray_pool.total_bytes(wavefront_state.ray_pool_capacity);
-        size_t total_size_film_pool = wavefront_state.film_pool.total_bytes(n_element);
-        total_size_bytes += align_up(total_size_queue_pool + total_size_ray_pool + total_size_film_pool + sizeof(unsigned long long));
+        size_t total_size_queue_pool = wavefront_state.queue.pool.total_bytes(wavefront_state.ray.capacity);
+        size_t total_size_ray_pool = wavefront_state.ray.pool.total_bytes(wavefront_state.ray.capacity);
+        size_t total_size_film_pool = wavefront_state.film.pool.total_bytes(n_element);
+        size_t total_size_adaptive_sampler_pool = wavefront_state.adaptive_sampler.pool.total_bytes(n_element);
+        size_t total_size_cub_scratch = n_element;
+        total_size_bytes += align_up(total_size_queue_pool + total_size_ray_pool + total_size_film_pool + total_size_adaptive_sampler_pool + total_size_cub_scratch + sizeof(unsigned long long)*2);
 
-        wavefront_state.arena = device_arena_create_async(user_stream, total_size_bytes);
-        wavefront_state.queue_pool.assign(&wavefront_state.arena, wavefront_state.ray_pool_capacity);
-        wavefront_state.ray_pool.assign(&wavefront_state.arena, wavefront_state.ray_pool_capacity);
-        wavefront_state.film_pool.assign(&wavefront_state.arena, n_element);
-        wavefront_state.d_n_work_item_issued = (unsigned long long*)device_arena_push(&wavefront_state.arena, sizeof(unsigned long long));
-        wavefront_state.total_size_queue_pool = total_size_queue_pool;
-        wavefront_state.total_size_ray_pool = total_size_ray_pool;
-        wavefront_state.total_size_film_pool = total_size_film_pool;
+        wavefront_state.memory.arena = device_arena_create_async(user_stream, total_size_bytes);
+        wavefront_state.queue.pool.assign(&wavefront_state.memory.arena, wavefront_state.ray.capacity);
+        wavefront_state.ray.pool.assign(&wavefront_state.memory.arena, wavefront_state.ray.capacity);
+        wavefront_state.film.pool.assign(&wavefront_state.memory.arena, n_element);
+        wavefront_state.adaptive_sampler.pool.assign(&wavefront_state.memory.arena, n_element);
 
-        check_cuda_errors(cudaMemsetAsync(wavefront_state.arena.d_base, 0x0, total_size_bytes, user_stream));
+        wavefront_state.adaptive_sampler.d_n_work_item_issued = (unsigned long long*)device_arena_push(&wavefront_state.memory.arena, sizeof(unsigned long long));
+        wavefront_state.adaptive_sampler.d_n_active = (unsigned long long*)device_arena_push(&wavefront_state.memory.arena, sizeof(unsigned long long));
+
+        wavefront_state.memory.total_size_queue_pool = total_size_queue_pool;
+        wavefront_state.memory.total_size_ray_pool = total_size_ray_pool;
+        wavefront_state.memory.total_size_film_pool = total_size_film_pool;
+        wavefront_state.memory.total_size_adaptive_sampler_pool = total_size_adaptive_sampler_pool;
+        wavefront_state.memory.total_size_cub_scratch = total_size_cub_scratch;
+        
+        check_cuda_errors(cudaMemsetAsync(wavefront_state.memory.arena.d_base, 0x0, total_size_bytes, user_stream));
     }
 
     static void reset_wavefront_state_async(wavefront_state_t& wavefront_state, cudaStream_t user_stream, render_settings_t& render_settings)
     {
-        size_t n_element = size_t(wavefront_state.film_pool_x_resolution) * size_t(wavefront_state.film_pool_y_resolution);
+        size_t n_element = size_t(wavefront_state.film.x_resolution) * size_t(wavefront_state.film.y_resolution);
 
-        wavefront_state.queue_pool.reset_all_counts(user_stream);
-        wavefront_state.queue_pool.set_count_async<work_queue_t>(n_element, user_stream);
-        wavefront_state.iteration = 0;
-        wavefront_state.queue_ceiling = wavefront_state.ray_pool_capacity;
-        wavefront_state.is_work_done = false;
+        wavefront_state.queue.pool.reset_all_counts(user_stream);
+        wavefront_state.queue.pool.set_count_async<work_queue_t>(n_element, user_stream);
+        wavefront_state.queue.ceiling = wavefront_state.ray.capacity;
+        wavefront_state.queue.is_render_complete = false;
 
-        wavefront_state.ray_pool.memset_async<spectral_radiance_t>(static_cast<cudaStream_t>(user_stream), n_element, 0x0);
-        wavefront_state.ray_pool.memset_async<initial_four_vector_contraction_t>(static_cast<cudaStream_t>(user_stream), n_element, 0x0);
-        wavefront_state.ray_pool.memset_async<affine_parameter_t>(static_cast<cudaStream_t>(user_stream), n_element, 0x0);
-        wavefront_state.ray_pool.memset_async<delta_affine_parameter_t>(static_cast<cudaStream_t>(user_stream), n_element, 0x0);
-        wavefront_state.ray_pool.memset_async<n_geodesic_step_t>(static_cast<cudaStream_t>(user_stream), n_element, 0x0);
-        wavefront_state.ray_pool.memset_async<n_reflected_t>(static_cast<cudaStream_t>(user_stream), n_element, 0x0);
-        wavefront_state.ray_pool.memset_async<sensor_wavelength_nm_t>(user_stream, n_element, 0x0);
-        wavefront_state.ray_pool.memset_async<throughput_t>(user_stream, n_element, 0x0);
-        check_cuda_errors(cudaMemsetAsync(wavefront_state.d_n_work_item_issued, 0x0, sizeof(unsigned long long), user_stream));
+        wavefront_state.ray.pool.memset_async<spectral_radiance_t>(static_cast<cudaStream_t>(user_stream), wavefront_state.ray.capacity, 0x0);
+        wavefront_state.ray.pool.memset_async<initial_four_vector_contraction_t>(static_cast<cudaStream_t>(user_stream), wavefront_state.ray.capacity, 0x0);
+        wavefront_state.ray.pool.memset_async<affine_parameter_t>(static_cast<cudaStream_t>(user_stream), wavefront_state.ray.capacity, 0x0);
+        wavefront_state.ray.pool.memset_async<delta_affine_parameter_t>(static_cast<cudaStream_t>(user_stream), wavefront_state.ray.capacity, 0x0);
+        wavefront_state.ray.pool.memset_async<n_geodesic_step_t>(static_cast<cudaStream_t>(user_stream), wavefront_state.ray.capacity, 0x0);
+        wavefront_state.ray.pool.memset_async<n_reflected_t>(static_cast<cudaStream_t>(user_stream), wavefront_state.ray.capacity, 0x0);
+        wavefront_state.ray.pool.memset_async<sensor_wavelength_nm_t>(user_stream, wavefront_state.ray.capacity, 0x0);
+        wavefront_state.ray.pool.memset_async<throughput_t>(user_stream, wavefront_state.ray.capacity, 0x0);
 
-        wavefront_state.film_pool.memset_async<intrinsic_spectral_irradiance_t>(user_stream, n_element, 0x0);
-        wavefront_state.film_pool.memset_async<x_sample_t>(user_stream, n_element, 0x0);
-        wavefront_state.film_pool.memset_async<last_noise_test_scene_color_t>(user_stream, n_element, 0x0);
-        wavefront_state.film_pool.memset_async<batch_mean_square_sum_t>(user_stream, n_element, 0x0);
-        wavefront_state.film_pool.memset_async<last_noise_test_x_sample_t>(user_stream, n_element, 0x0);
-        wavefront_state.film_pool.memset_async<n_batch_t>(user_stream, n_element, 0x0);
-        wavefront_state.film_pool.memset_async<has_converged_t>(user_stream, n_element, 0x0);
+        wavefront_state.film.pool.memset_async<intrinsic_spectral_irradiance_t>(user_stream, n_element, 0x0);
+        wavefront_state.film.pool.memset_async<x_sample_t>(user_stream, n_element, 0x0);
+        
+        wavefront_state.adaptive_sampler.pool.memset_async<last_noise_test_scene_color_t>(user_stream, n_element, 0x0);
+        wavefront_state.adaptive_sampler.pool.memset_async<batch_mean_square_sum_t>(user_stream, n_element, 0x0);
+        wavefront_state.adaptive_sampler.pool.memset_async<last_noise_test_x_sample_t>(user_stream, n_element, 0x0);
+        wavefront_state.adaptive_sampler.pool.memset_async<n_batch_t>(user_stream, n_element, 0x0);
+        wavefront_state.adaptive_sampler.pool.memset_async<has_converged_t>(user_stream, n_element, 0x0);
+
+        wavefront_state.adaptive_sampler.n_advance_since_noise_test = 0;
+        check_cuda_errors(cudaMemsetAsync(wavefront_state.adaptive_sampler.d_n_work_item_issued, 0x0, sizeof(unsigned long long), user_stream));
+        check_cuda_errors(cudaMemsetAsync(wavefront_state.adaptive_sampler.d_n_active, 0x0, sizeof(unsigned long long), user_stream));
 
         launch_kernel_generate_work_queue_async(wavefront_state, user_stream, render_settings);
     }
 
     static void realloc_wavefront_state(wavefront_state_t& wavefront_state, cudaStream_t user_stream, render_settings_t& render_settings, uint32_t x_resolution_target, uint32_t y_resolution_target, uint32_t n_isi_bin)
     {
-        wavefront_state.film_pool_x_resolution = x_resolution_target;
-        wavefront_state.film_pool_y_resolution = y_resolution_target;
-        wavefront_state.n_isi_bin = n_isi_bin;
-        wavefront_state.ray_pool_capacity = render_settings.ray_pool_capacity;
-        wavefront_state.is_work_done = false;
+        wavefront_state.film.x_resolution = x_resolution_target;
+        wavefront_state.film.y_resolution = y_resolution_target;
+        wavefront_state.film.n_isi_bin = n_isi_bin;
+        wavefront_state.ray.capacity = render_settings.ray_pool_capacity;
 
-        release_wavefront_state(&wavefront_state.arena, user_stream);
+        release_wavefront_state(&wavefront_state.memory.arena, user_stream);
         allocate_wavefront_state_async(wavefront_state, user_stream);
         reset_wavefront_state_async(wavefront_state, user_stream, render_settings);
 
@@ -91,39 +101,39 @@ namespace magik
         const uint32_t stride_to_count_copies = 10;
         uint32_t queue_array[20];
 
-        check_cuda_errors(cudaMemcpyAsync(queue_array, wavefront_state.queue_pool.d_count_base, wavefront_state.queue_pool.size_of_d_count_block, cudaMemcpyDeviceToHost, user_stream));
+        check_cuda_errors(cudaMemcpyAsync(queue_array, wavefront_state.queue.pool.d_count_base, wavefront_state.queue.pool.size_of_d_count_block, cudaMemcpyDeviceToHost, user_stream));
         check_cuda_errors(cudaStreamSynchronize(user_stream));
         
-        size_t i_work = wavefront_state.queue_pool.get_count_ptr<work_queue_t>() - wavefront_state.queue_pool.d_count_base;
-        size_t i_lens = wavefront_state.queue_pool.get_count_ptr<lens_queue_t>() - wavefront_state.queue_pool.d_count_base;
-        size_t i_initial_conditions = wavefront_state.queue_pool.get_count_ptr<initial_conditions_queue_t>() - wavefront_state.queue_pool.d_count_base;
-        size_t i_advance_A = wavefront_state.queue_pool.get_count_ptr<advance_A_queue_t>() - wavefront_state.queue_pool.d_count_base;
-        size_t i_advance_B = wavefront_state.queue_pool.get_count_ptr<advance_B_queue_t>() - wavefront_state.queue_pool.d_count_base;
-        size_t i_intersect = wavefront_state.queue_pool.get_count_ptr<intersect_queue_t>() - wavefront_state.queue_pool.d_count_base;
-        size_t i_bxdf = wavefront_state.queue_pool.get_count_ptr<bxdf_queue_t>() - wavefront_state.queue_pool.d_count_base;
-        size_t i_redistribute = wavefront_state.queue_pool.get_count_ptr<redistribute_queue_t>() - wavefront_state.queue_pool.d_count_base;
-        size_t i_free = wavefront_state.queue_pool.get_count_ptr<free_queue_t>() - wavefront_state.queue_pool.d_count_base;
-        size_t i_complete = wavefront_state.queue_pool.get_count_ptr<complete_queue_t>() - wavefront_state.queue_pool.d_count_base;
+        size_t i_work = wavefront_state.queue.pool.get_count_ptr<work_queue_t>() - wavefront_state.queue.pool.d_count_base;
+        size_t i_lens = wavefront_state.queue.pool.get_count_ptr<lens_queue_t>() - wavefront_state.queue.pool.d_count_base;
+        size_t i_initial_conditions = wavefront_state.queue.pool.get_count_ptr<initial_conditions_queue_t>() - wavefront_state.queue.pool.d_count_base;
+        size_t i_advance_A = wavefront_state.queue.pool.get_count_ptr<advance_A_queue_t>() - wavefront_state.queue.pool.d_count_base;
+        size_t i_advance_B = wavefront_state.queue.pool.get_count_ptr<advance_B_queue_t>() - wavefront_state.queue.pool.d_count_base;
+        size_t i_intersect = wavefront_state.queue.pool.get_count_ptr<intersect_queue_t>() - wavefront_state.queue.pool.d_count_base;
+        size_t i_bxdf = wavefront_state.queue.pool.get_count_ptr<bxdf_queue_t>() - wavefront_state.queue.pool.d_count_base;
+        size_t i_redistribute = wavefront_state.queue.pool.get_count_ptr<redistribute_queue_t>() - wavefront_state.queue.pool.d_count_base;
+        size_t i_free = wavefront_state.queue.pool.get_count_ptr<free_queue_t>() - wavefront_state.queue.pool.d_count_base;
+        size_t i_complete = wavefront_state.queue.pool.get_count_ptr<complete_queue_t>() - wavefront_state.queue.pool.d_count_base;
 
         advance_A_queue_count = queue_array[i_advance_A];
         complete_queue_count = queue_array[i_complete];
         work_queue_count = queue_array[i_work];
         free_queue_count = queue_array[i_free];
 
-        wavefront_state.paths_in_flight = wavefront_state.ray_pool_capacity - complete_queue_count - work_queue_count - free_queue_count;
-        wavefront_state.paths_started = queue_array[i_lens + stride_to_count_copies];
-        wavefront_state.paths_finished = queue_array[i_free + stride_to_count_copies];
-        wavefront_state.slots_retired = queue_array[i_complete + stride_to_count_copies];
+        wavefront_state.statistics.paths_in_flight = wavefront_state.ray.capacity - complete_queue_count - work_queue_count - free_queue_count;
+        wavefront_state.statistics.paths_started = queue_array[i_lens + stride_to_count_copies];
+        wavefront_state.statistics.paths_finished = queue_array[i_free + stride_to_count_copies];
+        wavefront_state.statistics.slots_retired = queue_array[i_complete + stride_to_count_copies];
 
-        wavefront_state.work_items_processed = queue_array[i_work + stride_to_count_copies];
-        wavefront_state.lens_items_processed = queue_array[i_lens + stride_to_count_copies];
-        wavefront_state.initial_conditions_processed = queue_array[i_initial_conditions + stride_to_count_copies];
-        wavefront_state.advance_items_processed = queue_array[i_advance_A + stride_to_count_copies];
-        wavefront_state.intersect_items_processed = queue_array[i_intersect + stride_to_count_copies];
-        wavefront_state.bxdf_items_processed = queue_array[i_bxdf + stride_to_count_copies];
-        wavefront_state.redistribute_items_processed = queue_array[i_redistribute + stride_to_count_copies];
+        wavefront_state.statistics.work_items_processed = queue_array[i_work + stride_to_count_copies];
+        wavefront_state.statistics.lens_items_processed = queue_array[i_lens + stride_to_count_copies];
+        wavefront_state.statistics.initial_conditions_processed = queue_array[i_initial_conditions + stride_to_count_copies];
+        wavefront_state.statistics.advance_items_processed = queue_array[i_advance_A + stride_to_count_copies];
+        wavefront_state.statistics.intersect_items_processed = queue_array[i_intersect + stride_to_count_copies];
+        wavefront_state.statistics.bxdf_items_processed = queue_array[i_bxdf + stride_to_count_copies];
+        wavefront_state.statistics.redistribute_items_processed = queue_array[i_redistribute + stride_to_count_copies];
 
-        check_cuda_errors(cudaMemsetAsync(wavefront_state.queue_pool.d_count_base + stride_to_count_copies, 0x0, stride_to_count_copies, user_stream));
+        check_cuda_errors(cudaMemsetAsync(wavefront_state.queue.pool.d_count_base + stride_to_count_copies, 0x0, stride_to_count_copies * sizeof(uint32_t), user_stream));
     }
 
     void update_wavefront_state(update_wavefront_state_t args)
@@ -153,7 +163,7 @@ namespace magik
 
     void wavefront_advance(wavefront_advance_args_t args)
     {
-        if(args.wavefront_state.is_work_done) return;
+        if(args.wavefront_state.queue.is_render_complete) return;
 
         for(uint32_t i = 0; i < 8; i++)
         {
@@ -173,37 +183,38 @@ namespace magik
 
             launch_kernel_enforce_ray_limits_async(args.wavefront_state, args.user_stream, args.stage.render_settings);
 
-            args.wavefront_state.queue_pool.swap_queues<advance_A_queue_t, advance_B_queue_t>();
+            args.wavefront_state.queue.pool.swap_queues<advance_A_queue_t, advance_B_queue_t>();
 
-            args.wavefront_state.iteration++;
+            args.wavefront_state.adaptive_sampler.n_advance_since_noise_test++;
         }
 
-        if((args.wavefront_state.iteration % args.stage.render_settings.noise_test_interval) == 0)
+        if(args.wavefront_state.adaptive_sampler.n_advance_since_noise_test >= args.stage.render_settings.noise_test_interval)
         {
             launch_kernel_check_convergence_sync(args.wavefront_state, args.user_stream, args.stage.render_settings, args.color_pipeline);
+            args.wavefront_state.adaptive_sampler.n_advance_since_noise_test = 0;
         }
 
         uint32_t advance_A_queue_count, complete_queue_count, work_queue_count, free_queue_count;
         fetch_queue_counts(advance_A_queue_count, complete_queue_count, work_queue_count, free_queue_count, args.wavefront_state, args.user_stream);
-        uint32_t in_flight = args.wavefront_state.ray_pool_capacity - complete_queue_count - work_queue_count - free_queue_count;
-        bool refill = (free_queue_count >= args.wavefront_state.ray_pool_capacity * args.stage.render_settings.refill_threshold) || (in_flight == 0 && free_queue_count > 0);
+        uint32_t in_flight = args.wavefront_state.ray.capacity - complete_queue_count - work_queue_count - free_queue_count;
+        bool refill = (free_queue_count >= args.wavefront_state.ray.capacity * args.stage.render_settings.refill_threshold) || (in_flight == 0 && free_queue_count > 0);
 
-        MAGIK_ASSERT((advance_A_queue_count + complete_queue_count + work_queue_count + free_queue_count) == args.wavefront_state.ray_pool_capacity, "Rays leak !");
+        MAGIK_ASSERT((advance_A_queue_count + complete_queue_count + work_queue_count + free_queue_count) == args.wavefront_state.ray.capacity, "Rays leak !");
 
         if(refill)
         {
-            args.wavefront_state.queue_pool.swap_queues<free_queue_t, work_queue_t>();
-            args.wavefront_state.queue_pool.zero_count_async<free_queue_t>(args.user_stream);
-            args.wavefront_state.queue_ceiling = in_flight + free_queue_count;
+            args.wavefront_state.queue.pool.swap_queues<free_queue_t, work_queue_t>();
+            args.wavefront_state.queue.pool.zero_count_async<free_queue_t>(args.user_stream);
+            args.wavefront_state.queue.ceiling = in_flight + free_queue_count;
         }
         else
         {
-            args.wavefront_state.queue_ceiling = in_flight;
+            args.wavefront_state.queue.ceiling = in_flight;
         }
 
-        if(complete_queue_count == args.wavefront_state.ray_pool_capacity)
+        if(complete_queue_count == args.wavefront_state.ray.capacity)
         {
-            args.wavefront_state.is_work_done = true;
+            args.wavefront_state.queue.is_render_complete = true;
         }
     }
 

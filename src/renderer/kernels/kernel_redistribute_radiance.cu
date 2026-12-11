@@ -35,18 +35,22 @@ namespace magik
 
         __host__ void create(wavefront_state_t& wavefront_state, stage_t& stage)
         {
-            d_redistribute_queue_count = wavefront_state.queue_pool.get_count_ptr<redistribute_queue_t>();
-            d_redistribute_queue_count_total = d_redistribute_queue_count + wavefront_state.queue_pool.n_queue;
-            d_redistribute_queue_id = wavefront_state.queue_pool.get_id_ptr<redistribute_queue_t>();
-            d_free_queue_count = wavefront_state.queue_pool.get_count_ptr<free_queue_t>();
-            d_free_queue_id = wavefront_state.queue_pool.get_id_ptr<free_queue_t>();
-            d_spectral_radiance = wavefront_state.ray_pool.get<spectral_radiance_t>();
-            d_throughput = wavefront_state.ray_pool.get<throughput_t>();
-            d_sensor_wavelength_nm = wavefront_state.ray_pool.get<sensor_wavelength_nm_t>();
-            d_pixel_id = wavefront_state.ray_pool.get<pixel_id_t>();
-            d_x_sample = wavefront_state.film_pool.get<x_sample_t>();
+            auto& ray_pool = wavefront_state.ray.pool;
+            auto& queue_pool = wavefront_state.queue.pool;
+            auto& film_pool = wavefront_state.film.pool;
 
-            d_intrinsic_spectral_irradiance = wavefront_state.film_pool.get<intrinsic_spectral_irradiance_t>();
+            d_redistribute_queue_count = queue_pool.get_count_ptr<redistribute_queue_t>();
+            d_redistribute_queue_count_total = d_redistribute_queue_count + queue_pool.n_queue;
+            d_redistribute_queue_id = queue_pool.get_id_ptr<redistribute_queue_t>();
+            d_free_queue_count = queue_pool.get_count_ptr<free_queue_t>();
+            d_free_queue_id = queue_pool.get_id_ptr<free_queue_t>();
+            d_spectral_radiance = ray_pool.get<spectral_radiance_t>();
+            d_throughput = ray_pool.get<throughput_t>();
+            d_sensor_wavelength_nm = ray_pool.get<sensor_wavelength_nm_t>();
+            d_pixel_id = ray_pool.get<pixel_id_t>();
+            
+            d_x_sample = film_pool.get<x_sample_t>();
+            d_intrinsic_spectral_irradiance = film_pool.get<intrinsic_spectral_irradiance_t>();
 
             isi_max_wavelength_nm = stage.color_settings.isi_max_wavelength_nm;
             isi_min_wavelength_nm = stage.color_settings.isi_min_wavelength_nm;
@@ -105,7 +109,7 @@ namespace magik
     void launch_kernel_redistribute_radiance_async(wavefront_state_t& wavefront_state, cudaStream_t user_stream, stage_t& stage)
     {
         uint32_t threads_per_block = stage.render_settings.wavefront_threads_per_block;
-        uint32_t n_block = (wavefront_state.queue_ceiling + threads_per_block - 1) / threads_per_block;
+        uint32_t n_block = (wavefront_state.queue.ceiling + threads_per_block - 1) / threads_per_block;
 
         kernel_redistribute_radiance_args_t args;
         args.create(wavefront_state, stage);
@@ -113,6 +117,6 @@ namespace magik
         kernel_redistribute_radiance<<<n_block, threads_per_block, 0, user_stream>>>(args);
         check_cuda_errors(cudaGetLastError());
 
-        wavefront_state.queue_pool.zero_count_async<redistribute_queue_t>(user_stream);
+        wavefront_state.queue.pool.zero_count_async<redistribute_queue_t>(user_stream);
     }
 }

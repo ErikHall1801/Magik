@@ -38,27 +38,30 @@ namespace magik
 
         __host__ void create(wavefront_state_t& wavefront_state, stage_t& stage)
         {
-            d_initial_observer_spatial_direction = wavefront_state.ray_pool.get<initial_observer_spatial_direction_t>();
-            d_initial_observer_spatial_position = wavefront_state.ray_pool.get<initial_observer_spatial_position_t>();
-            d_current_four_position = wavefront_state.ray_pool.get<current_four_position_t>();
-            d_current_four_momentum = wavefront_state.ray_pool.get<current_four_momentum_t>();
-            d_next_four_position = wavefront_state.ray_pool.get<next_four_position_t>();
-            d_next_four_momentum = wavefront_state.ray_pool.get<next_four_momentum_t>();
-            d_initial_four_vector_contraction = wavefront_state.ray_pool.get<initial_four_vector_contraction_t>();
-            d_affine_parameter = wavefront_state.ray_pool.get<affine_parameter_t>();
-            d_delta_affine_parameter = wavefront_state.ray_pool.get<delta_affine_parameter_t>();
-            d_n_geodesic_step = wavefront_state.ray_pool.get<n_geodesic_step_t>();
-            d_n_reflected = wavefront_state.ray_pool.get<n_reflected_t>();
-            d_spectral_radiace = wavefront_state.ray_pool.get<spectral_radiance_t>();
+            auto& ray_pool = wavefront_state.ray.pool;
+            auto& queue_pool = wavefront_state.queue.pool;
 
-            d_initial_conditions_queue_id = wavefront_state.queue_pool.get_id_ptr<initial_conditions_queue_t>();
-            d_initial_conditions_queue_count = wavefront_state.queue_pool.get_count_ptr<initial_conditions_queue_t>();
-            d_initial_conditions_queue_count_total = d_initial_conditions_queue_count + wavefront_state.queue_pool.n_queue;
-            d_advance_A_queue_id = wavefront_state.queue_pool.get_id_ptr<advance_A_queue_t>();
-            d_advance_A_queue_count = wavefront_state.queue_pool.get_count_ptr<advance_A_queue_t>();
+            d_initial_observer_spatial_direction = ray_pool.get<initial_observer_spatial_direction_t>();
+            d_initial_observer_spatial_position = ray_pool.get<initial_observer_spatial_position_t>();
+            d_current_four_position = ray_pool.get<current_four_position_t>();
+            d_current_four_momentum = ray_pool.get<current_four_momentum_t>();
+            d_next_four_position = ray_pool.get<next_four_position_t>();
+            d_next_four_momentum = ray_pool.get<next_four_momentum_t>();
+            d_initial_four_vector_contraction = ray_pool.get<initial_four_vector_contraction_t>();
+            d_affine_parameter = ray_pool.get<affine_parameter_t>();
+            d_delta_affine_parameter = ray_pool.get<delta_affine_parameter_t>();
+            d_n_geodesic_step = ray_pool.get<n_geodesic_step_t>();
+            d_n_reflected = ray_pool.get<n_reflected_t>();
+            d_spectral_radiace = ray_pool.get<spectral_radiance_t>();
 
-            x_resolution = wavefront_state.film_pool_x_resolution;
-            y_resolution = wavefront_state.film_pool_y_resolution;
+            d_initial_conditions_queue_id = queue_pool.get_id_ptr<initial_conditions_queue_t>();
+            d_initial_conditions_queue_count = queue_pool.get_count_ptr<initial_conditions_queue_t>();
+            d_initial_conditions_queue_count_total = d_initial_conditions_queue_count + queue_pool.n_queue;
+            d_advance_A_queue_id = queue_pool.get_id_ptr<advance_A_queue_t>();
+            d_advance_A_queue_count = queue_pool.get_count_ptr<advance_A_queue_t>();
+
+            x_resolution = wavefront_state.film.x_resolution;
+            y_resolution = wavefront_state.film.y_resolution;
 
             vec3f local_basis_x = stage.optical_system_settings.orientation * vec3f{1.0f, 0.0f, 0.0f};
             vec3f local_basis_y = stage.optical_system_settings.orientation * vec3f{0.0f, 1.0f, 0.0f};
@@ -104,7 +107,7 @@ namespace magik
     void launch_kernel_generate_initial_conditions_async(wavefront_state_t& wavefront_state, cudaStream_t user_stream, stage_t& stage)
     {
         uint32_t threads_per_block = stage.render_settings.wavefront_threads_per_block;
-        uint32_t n_block = (wavefront_state.queue_ceiling + threads_per_block - 1) / threads_per_block;
+        uint32_t n_block = (wavefront_state.queue.ceiling + threads_per_block - 1) / threads_per_block;
 
         kernel_generate_initial_conditions_args_t args;
         args.create(wavefront_state, stage);
@@ -117,6 +120,6 @@ namespace magik
         });
 
         check_cuda_errors(cudaGetLastError());
-        wavefront_state.queue_pool.zero_count_async<initial_conditions_queue_t>(user_stream);
+        wavefront_state.queue.pool.zero_count_async<initial_conditions_queue_t>(user_stream);
     }
 }

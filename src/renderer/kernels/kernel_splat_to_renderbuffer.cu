@@ -22,15 +22,15 @@ namespace magik
 
         __host__ void create(wavefront_state_t& wavefront_state, color_settings_t& color_settings, color_pipeline_descriptor_t& host_color_pipeline_descriptor, float* d_target_buffer)
         {
-            x_resolution = wavefront_state.film_pool_x_resolution;
-            y_resolution = wavefront_state.film_pool_y_resolution;
+            x_resolution = wavefront_state.film.x_resolution;
+            y_resolution = wavefront_state.film.y_resolution;
 
-            d_intrinsic_spectral_irradiance = wavefront_state.film_pool.get<intrinsic_spectral_irradiance_t>();
+            d_intrinsic_spectral_irradiance = wavefront_state.film.pool.get<intrinsic_spectral_irradiance_t>();
+            d_x_sample = wavefront_state.film.pool.get<x_sample_t>();
             d_renderbuffer = d_target_buffer;
             color_pipeline_descriptor = host_color_pipeline_descriptor;
 
             n_isi_bin = color_settings.n_isi_bin;
-            d_x_sample = wavefront_state.film_pool.get<x_sample_t>();
         }
     };
 
@@ -61,7 +61,7 @@ namespace magik
         if(!d_renderbuffer) return;
 
         dim3 threads_per_block = dim3(render_settings.threads_per_block_x, render_settings.threads_per_block_y, 1);
-        dim3 n_block = magik::compute_n_blocks(wavefront_state.film_pool_x_resolution, wavefront_state.film_pool_y_resolution, render_settings.threads_per_block_x, render_settings.threads_per_block_y);
+        dim3 n_block = magik::compute_n_blocks(wavefront_state.film.x_resolution, wavefront_state.film.y_resolution, render_settings.threads_per_block_x, render_settings.threads_per_block_y);
 
         kernel_splat_to_renderbuffer_t args;
         args.create(wavefront_state, color_settings, color_pipeline_descriptor, d_renderbuffer);

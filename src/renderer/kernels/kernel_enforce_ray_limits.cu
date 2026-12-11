@@ -28,18 +28,22 @@ namespace magik
 
         __host__ void create(wavefront_state_t& wavefront_state, render_settings_t& render_settings)
         {
-            d_n_geodesic_step = wavefront_state.ray_pool.get<n_geodesic_step_t>();
-            d_n_reflected = wavefront_state.ray_pool.get<n_reflected_t>();
-            d_advance_A_queue_count = wavefront_state.queue_pool.get_count_ptr<advance_A_queue_t>();
-            d_advance_A_queue_count_total = d_advance_A_queue_count + wavefront_state.queue_pool.n_queue;
-            d_advance_A_queue_id = wavefront_state.queue_pool.get_id_ptr<advance_A_queue_t>();
-            d_advance_B_queue_count = wavefront_state.queue_pool.get_count_ptr<advance_B_queue_t>();
-            d_advance_B_queue_id = wavefront_state.queue_pool.get_id_ptr<advance_B_queue_t>();
-            d_free_queue_count = wavefront_state.queue_pool.get_count_ptr<free_queue_t>();
-            d_free_queue_id = wavefront_state.queue_pool.get_id_ptr<free_queue_t>();
+            auto& ray_pool = wavefront_state.ray.pool;
+            auto& queue_pool = wavefront_state.queue.pool; 
+            auto& film_pool = wavefront_state.film.pool; 
 
-            d_pixel_id = wavefront_state.ray_pool.get<pixel_id_t>();
-            d_x_sample = wavefront_state.film_pool.get<x_sample_t>();
+            d_n_geodesic_step = ray_pool.get<n_geodesic_step_t>();
+            d_n_reflected = ray_pool.get<n_reflected_t>();
+            d_advance_A_queue_count = queue_pool.get_count_ptr<advance_A_queue_t>();
+            d_advance_A_queue_count_total = d_advance_A_queue_count + queue_pool.n_queue;
+            d_advance_A_queue_id = queue_pool.get_id_ptr<advance_A_queue_t>();
+            d_advance_B_queue_count = queue_pool.get_count_ptr<advance_B_queue_t>();
+            d_advance_B_queue_id = queue_pool.get_id_ptr<advance_B_queue_t>();
+            d_free_queue_count = queue_pool.get_count_ptr<free_queue_t>();
+            d_free_queue_id = queue_pool.get_id_ptr<free_queue_t>();
+
+            d_pixel_id = ray_pool.get<pixel_id_t>();
+            d_x_sample = film_pool.get<x_sample_t>();
 
             n_geodesic_step_limit = render_settings.n_geodesic_step_limit;
             n_reflected_limit = render_settings.n_reflected_limit;
@@ -81,7 +85,7 @@ namespace magik
     void launch_kernel_enforce_ray_limits_async(wavefront_state_t& wavefront_state, cudaStream_t user_stream, render_settings_t& render_settings)
     {
         uint32_t threads_per_block = render_settings.wavefront_threads_per_block;
-        uint32_t n_block = (wavefront_state.queue_ceiling + threads_per_block - 1) / threads_per_block;
+        uint32_t n_block = (wavefront_state.queue.ceiling + threads_per_block - 1) / threads_per_block;
 
         kernel_enforce_ray_limits_args_t args;
         args.create(wavefront_state, render_settings);
@@ -89,6 +93,6 @@ namespace magik
         kernel_enforce_ray_limits<<<n_block, threads_per_block, 0, user_stream>>>(args);
         check_cuda_errors(cudaGetLastError());
 
-        wavefront_state.queue_pool.zero_count_async<advance_A_queue_t>(user_stream);
+        wavefront_state.queue.pool.zero_count_async<advance_A_queue_t>(user_stream);
     }
 }
