@@ -99,10 +99,6 @@ namespace magik
             kernel_advance_geodesic<T><<<n_block, threads_per_block, 0, user_stream>>>(metric<T>::make_params(stage.relativity_settings, time_reversed), args);
         });
 
-        check_cuda_errors(cudaGetLastError());
-
-        wavefront_state.queue.pool.zero_count_async<advance_A_queue_t>(user_stream);
-
-        // Do status 
+        wavefront_state.queue.pool.zero_count_async<advance_A_queue_t>(user_stream); 
     }
 }

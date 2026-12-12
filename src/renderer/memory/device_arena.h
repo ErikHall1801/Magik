@@ -44,7 +44,7 @@ namespace magik
     static inline void* device_arena_push(device_mem_arena* arena, uint64_t size, uint64_t align = 256) // 256 byte alignment is good for GPUs
     {
         uint64_t addr  = (uint64_t)arena->d_base + arena->base_offset;
-        uint64_t start = (((addr + align - 1) & ~(align - 1)) - (uint64_t)arena->d_base);
+        uint64_t start = align_up(addr, align) - (uint64_t)arena->d_base;
 
         if (start > arena->capacity || size > arena->capacity - start) return nullptr;
 

@@ -906,7 +906,7 @@ namespace magik
     // ### 4-vector ###
     // ################
         // Struct
-        template<typename T> struct four_vector_type
+        template<typename T> struct alignas(4 * sizeof(T)) four_vector_type
         {
             T x = static_cast<T>(0);
             T y = static_cast<T>(0);

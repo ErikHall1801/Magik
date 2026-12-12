@@ -115,7 +115,6 @@ namespace magik
         args.create(wavefront_state, stage);
 
         kernel_redistribute_radiance<<<n_block, threads_per_block, 0, user_stream>>>(args);
-        check_cuda_errors(cudaGetLastError());
 
         wavefront_state.queue.pool.zero_count_async<redistribute_queue_t>(user_stream);
     }

@@ -198,6 +198,5 @@ namespace magik
         args.create(wavefront_state, render_settings, color_pipeline_descriptor);
 
         kernel_check_convergence<<<n_block, threads_per_block, 0, user_stream>>>(args);
-        check_cuda_errors(cudaGetLastError());
     }
 }

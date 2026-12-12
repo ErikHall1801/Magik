@@ -53,7 +53,6 @@ namespace magik
     static __global__ void kernel_enforce_ray_limits(kernel_enforce_ray_limits_args_t args)
     {
         uint32_t queue_index = blockIdx.x * blockDim.x + threadIdx.x;
-        if(queue_index == 0) { *args.d_advance_A_queue_count_total += *args.d_advance_A_queue_count; }
         if(queue_index >= *args.d_advance_A_queue_count) return;
         uint32_t ray_id = args.d_advance_A_queue_id[queue_index];
         uint32_t pixel_id = args.d_pixel_id[ray_id];
@@ -91,7 +90,6 @@ namespace magik
         args.create(wavefront_state, render_settings);
 
         kernel_enforce_ray_limits<<<n_block, threads_per_block, 0, user_stream>>>(args);
-        check_cuda_errors(cudaGetLastError());
 
         wavefront_state.queue.pool.zero_count_async<advance_A_queue_t>(user_stream);
     }

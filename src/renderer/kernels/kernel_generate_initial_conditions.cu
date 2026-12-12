@@ -119,7 +119,6 @@ namespace magik
             kernel_generate_initial_conditions<T><<<n_block, threads_per_block, 0, user_stream>>>(metric<T>::make_params(stage.relativity_settings, time_reversed), args);
         });
 
-        check_cuda_errors(cudaGetLastError());
         wavefront_state.queue.pool.zero_count_async<initial_conditions_queue_t>(user_stream);
     }
 }

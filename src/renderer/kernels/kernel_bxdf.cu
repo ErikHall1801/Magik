@@ -133,10 +133,6 @@ namespace magik
             launch_all_matter_types<T>(metric<T>::make_params(stage.relativity_settings, time_reversed), threads_per_block, n_block, user_stream, args, registered_matter{});
         });
 
-        check_cuda_errors(cudaGetLastError());
-
         wavefront_state.queue.pool.zero_count_async<bxdf_queue_t>(user_stream);
-
-        // DO status
     }
 }

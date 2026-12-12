@@ -43,17 +43,12 @@ namespace magik
         size_t size_of_d_count_block = 0;
         size_t size_of_d_id_block = 0;
 
-        size_t n_queue = sizeof...(T_queue);
-
-        static constexpr size_t align_up(size_t x)
-        {
-            return (x + 255) & ~(255);
-        }
+        static constexpr size_t n_queue = sizeof...(T_queue);
 
         size_t total_bytes(const size_t n_element)
         {
-            size_t bytes_id = align_up(n_element * sizeof(uint32_t));
-            size_t bytes_count = align_up(sizeof(uint32_t));
+            size_t bytes_id = align_up(n_element * sizeof(uint32_t), 256);
+            size_t bytes_count = align_up(sizeof(uint32_t), 256);
             return sizeof...(T_queue) * (bytes_id + bytes_count);
         }
 
@@ -193,11 +188,6 @@ namespace magik
 
     template<typename... T> struct soa_pool_t : pool_member_t<T>...
     {
-        static constexpr size_t align_up(size_t x)
-        {
-            return (x + 255) & ~(255);
-        }
-
         template<typename R> size_t raw_bytes(size_t n_element) const
         {
             return n_element * static_cast<const pool_member_t<R>&>(*this).n_dimension * sizeof(typename R::type);
@@ -205,7 +195,7 @@ namespace magik
 
         size_t total_bytes(size_t n_element) const
         {
-            return (align_up(raw_bytes<T>(n_element)) + ...);
+            return (align_up(raw_bytes<T>(n_element), 256) + ...);
         }
 
         void assign(device_mem_arena* arena, const size_t n_element)
