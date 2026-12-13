@@ -40,10 +40,10 @@ namespace magik
         float* d_affine_parameter = nullptr;
         float* d_delta_affine_parameter = nullptr;
 
-        __host__ void create(wavefront_state_t& wavefront_state)
+        __host__ void create(wavefront_state_t& state)
         {
-            auto& ray_pool = wavefront_state.ray.pool;
-            auto& queue_pool = wavefront_state.queue.pool; 
+            auto& ray_pool = state.paths.ray_pool;
+            auto& queue_pool = state.paths.queue_pool; 
 
             d_bxdf_queue_id = queue_pool.get_id_ptr<bxdf_queue_t>();
             d_bxdf_queue_count = queue_pool.get_count_ptr<bxdf_queue_t>();
@@ -118,13 +118,13 @@ namespace magik
         (kernel_bxdf<T, matter_type><<<n_block, threads_per_block, 0, user_stream>>>(metric_parameters, slot++, args), ...);
     }
 
-    void launch_kernel_bxdf_async(wavefront_state_t& wavefront_state, cudaStream_t user_stream, stage_t& stage)
+    void launch_kernel_bxdf_async(wavefront_state_t& state, stage_t& stage, cudaStream_t user_stream)
     {
         uint32_t threads_per_block = stage.render_settings.wavefront_threads_per_block;
-        uint32_t n_block = (wavefront_state.queue.ceiling + threads_per_block - 1) / threads_per_block;
+        uint32_t n_block = (state.paths.queue_pool.ceiling + threads_per_block - 1) / threads_per_block;
 
         kernel_bxdf_args_t args;
-        args.create(wavefront_state);
+        args.create(state);
         bool time_reversed = true;
 
         bool successful = dispatch_list(supported_metrics{}, stage.relativity_settings.metric_type, [&](auto tag)
@@ -133,6 +133,6 @@ namespace magik
             launch_all_matter_types<T>(metric<T>::make_params(stage.relativity_settings, time_reversed), threads_per_block, n_block, user_stream, args, registered_matter{});
         });
 
-        wavefront_state.queue.pool.zero_count_async<bxdf_queue_t>(user_stream);
+        state.paths.queue_pool.zero_count_async<bxdf_queue_t>(user_stream);
     }
 }

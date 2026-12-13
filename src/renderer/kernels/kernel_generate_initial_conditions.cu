@@ -36,10 +36,10 @@ namespace magik
         contravariant_seed_vectors_t seed_vector;
         vec3f local_proper_velocity;
 
-        __host__ void create(wavefront_state_t& wavefront_state, stage_t& stage)
+        __host__ void create(wavefront_state_t& state, stage_t& stage)
         {
-            auto& ray_pool = wavefront_state.ray.pool;
-            auto& queue_pool = wavefront_state.queue.pool;
+            auto& ray_pool = state.paths.ray_pool;
+            auto& queue_pool = state.paths.queue_pool;
 
             d_initial_observer_spatial_direction = ray_pool.get<initial_observer_spatial_direction_t>();
             d_initial_observer_spatial_position = ray_pool.get<initial_observer_spatial_position_t>();
@@ -59,9 +59,6 @@ namespace magik
             d_initial_conditions_queue_count_total = d_initial_conditions_queue_count + queue_pool.n_queue;
             d_advance_A_queue_id = queue_pool.get_id_ptr<advance_A_queue_t>();
             d_advance_A_queue_count = queue_pool.get_count_ptr<advance_A_queue_t>();
-
-            x_resolution = wavefront_state.film.x_resolution;
-            y_resolution = wavefront_state.film.y_resolution;
 
             vec3f local_basis_x = stage.optical_system_settings.orientation * vec3f{1.0f, 0.0f, 0.0f};
             vec3f local_basis_y = stage.optical_system_settings.orientation * vec3f{0.0f, 1.0f, 0.0f};
@@ -104,13 +101,13 @@ namespace magik
         args.d_advance_A_queue_id[slot] = ray_id;
     }
 
-    void launch_kernel_generate_initial_conditions_async(wavefront_state_t& wavefront_state, cudaStream_t user_stream, stage_t& stage)
+    void launch_kernel_generate_initial_conditions_async(wavefront_state_t& state, stage_t& stage, cudaStream_t user_stream)
     {
         uint32_t threads_per_block = stage.render_settings.wavefront_threads_per_block;
-        uint32_t n_block = (wavefront_state.queue.ceiling + threads_per_block - 1) / threads_per_block;
+        uint32_t n_block = (state.paths.queue_pool.ceiling + threads_per_block - 1) / threads_per_block;
 
         kernel_generate_initial_conditions_args_t args;
-        args.create(wavefront_state, stage);
+        args.create(state, stage);
         bool time_reversed = true;
 
         bool successful = dispatch_list(supported_metrics{}, stage.relativity_settings.metric_type, [&](auto tag)
@@ -119,6 +116,6 @@ namespace magik
             kernel_generate_initial_conditions<T><<<n_block, threads_per_block, 0, user_stream>>>(metric<T>::make_params(stage.relativity_settings, time_reversed), args);
         });
 
-        wavefront_state.queue.pool.zero_count_async<initial_conditions_queue_t>(user_stream);
+        state.paths.queue_pool.zero_count_async<initial_conditions_queue_t>(user_stream);
     }
 }

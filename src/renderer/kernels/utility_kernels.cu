@@ -13,13 +13,13 @@ namespace magik
         d_work_queue_id[thread_id] = thread_id;
     }
 
-    void launch_kernel_generate_work_queue_async(wavefront_state_t& wavefront_state, cudaStream_t user_stream, render_settings_t& render_settings)
+    void launch_kernel_generate_work_queue_async(wavefront_state_t& state, uint32_t wavefront_threads_per_block, cudaStream_t user_stream)
     {
-        uint32_t threads_per_block = render_settings.wavefront_threads_per_block;
-        uint32_t n_block = (wavefront_state.ray.capacity + threads_per_block - 1) / threads_per_block;
-        kernel_generate_work_queue<<<n_block, threads_per_block, 0, user_stream>>>(wavefront_state.ray.capacity, wavefront_state.queue.pool.get_id_ptr<work_queue_t>());
+        uint32_t threads_per_block = wavefront_threads_per_block;
+        uint32_t n_block = (state.paths.ray_pool.n_element_count + threads_per_block - 1) / threads_per_block;
+        kernel_generate_work_queue<<<n_block, threads_per_block, 0, user_stream>>>(state.paths.ray_pool.n_element_count, state.paths.queue_pool.get_id_ptr<work_queue_t>());
 
-        wavefront_state.queue.pool.set_count_async<work_queue_t>(wavefront_state.ray.capacity, user_stream);
+        state.paths.queue_pool.set_count_async<work_queue_t>(state.paths.queue_pool.n_element_count, user_stream);
     }
 
     struct kernel_assign_from_work_queue_t
@@ -38,10 +38,10 @@ namespace magik
         uint32_t* d_active_pixel;
         unsigned long long* d_n_active;
 
-        __host__ void create(wavefront_state_t& wavefront_state, render_settings_t& render_settings)
+        __host__ void create(wavefront_state_t& state, render_settings_t& render_settings)
         {
-            auto& ray_pool = wavefront_state.ray.pool;
-            auto& queue_pool = wavefront_state.queue.pool;
+            auto& ray_pool = state.paths.ray_pool;
+            auto& queue_pool = state.paths.queue_pool;
 
             d_complete_queue_id = queue_pool.get_id_ptr<complete_queue_t>();
             d_complete_queue_count = queue_pool.get_count_ptr<complete_queue_t>();
@@ -50,11 +50,11 @@ namespace magik
             d_work_queue_count_total = d_work_queue_count + queue_pool.n_queue;
             d_lens_queue_id = queue_pool.get_id_ptr<lens_queue_t>();
             d_lens_queue_count = queue_pool.get_count_ptr<lens_queue_t>();
-            d_n_work_item_issued = wavefront_state.adaptive_sampler.d_n_work_item_issued;;
+            d_n_work_item_issued = state.progress.d_n_work_item_issued;;
             d_pixel_id = ray_pool.get<pixel_id_t>();
             d_random_device = ray_pool.get<random_device_t>();
-            d_active_pixel = wavefront_state.adaptive_sampler.pool.get<active_pixel_t>();
-            d_n_active = wavefront_state.adaptive_sampler.d_n_active;
+            d_active_pixel = state.progress.convergence_pool.get<active_pixel_t>();
+            d_n_active = state.progress.d_n_active;
         }
     };
 
@@ -81,17 +81,17 @@ namespace magik
         args.d_lens_queue_id[slot] = ray_id;
     }
 
-    void launch_kernel_assign_from_work_queue_async(wavefront_state_t& wavefront_state, cudaStream_t user_stream, render_settings_t& render_settings)
+    void launch_kernel_assign_from_work_queue_async(wavefront_state_t& state, render_settings_t& render_settings, cudaStream_t user_stream)
     {
         uint32_t threads_per_block = render_settings.wavefront_threads_per_block;
-        uint32_t n_block = (wavefront_state.ray.capacity + threads_per_block - 1) / threads_per_block;
+        uint32_t n_block = (state.paths.ray_pool.n_element_count + threads_per_block - 1) / threads_per_block;
 
         kernel_assign_from_work_queue_t args;
-        args.create(wavefront_state, render_settings);
+        args.create(state, render_settings);
 
         kernel_assign_from_work_queue<<<n_block, threads_per_block, 0, user_stream>>>(args);
 
-        wavefront_state.queue.pool.zero_count_async<work_queue_t>(user_stream);
+        state.paths.queue_pool.zero_count_async<work_queue_t>(user_stream);
     }
 
     struct kernel_check_convergence_t
@@ -115,12 +115,12 @@ namespace magik
         uint32_t* d_n_batch;
         bool* d_needs_samples;
 
-        __host__ void create(wavefront_state_t& wavefront_state, render_settings_t& render_settings, color_pipeline_descriptor_t& color_pipeline_descriptor)
+        __host__ void create(wavefront_state_t& state, render_settings_t& render_settings, color_pipeline_descriptor_t& color_pipeline_descriptor)
         {
-            x_resolution = wavefront_state.film.x_resolution;
-            y_resolution = wavefront_state.film.y_resolution;
+            x_resolution = state.film.x_resolution;
+            y_resolution = state.film.y_resolution;
 
-            n_isi_bin = wavefront_state.film.n_isi_bin;
+            n_isi_bin = state.film.n_isi_bin;
             x_sample_min = render_settings.x_sample_min;
             x_sample_max = render_settings.x_sample_max;
             noise_threshold = render_settings.noise_threshold;
@@ -128,8 +128,8 @@ namespace magik
 
             color_pipeline = color_pipeline_descriptor;
 
-            auto& film_pool = wavefront_state.film.pool;
-            auto& adaptive_sampler_pool = wavefront_state.adaptive_sampler.pool;
+            auto& film_pool = state.film.pool;
+            auto& adaptive_sampler_pool = state.progress.convergence_pool;
             d_intrinsic_spectral_irradiance = film_pool.get<intrinsic_spectral_irradiance_t>();
             d_x_sample = film_pool.get<x_sample_t>();
             d_last_noise_test_scene_color = adaptive_sampler_pool.get<last_noise_test_scene_color_t>();
@@ -189,13 +189,13 @@ namespace magik
         args.d_needs_samples[pixel_id] = rel_errorf > args.noise_threshold;
     }
 
-    void launch_kernel_check_convergence_async(wavefront_state_t& wavefront_state, cudaStream_t user_stream, render_settings_t& render_settings, color_pipeline_descriptor_t& color_pipeline_descriptor)
+    void launch_kernel_check_convergence_async(wavefront_state_t& state, render_settings_t& render_settings, color_pipeline_descriptor_t& color_pipeline_descriptor, cudaStream_t user_stream)
     {
         dim3 threads_per_block = dim3(render_settings.threads_per_block_x, render_settings.threads_per_block_y, 1);
-        dim3 n_block = magik::compute_n_blocks(wavefront_state.film.x_resolution, wavefront_state.film.y_resolution, render_settings.threads_per_block_x, render_settings.threads_per_block_y);
+        dim3 n_block = magik::compute_n_blocks(state.film.x_resolution, state.film.y_resolution, render_settings.threads_per_block_x, render_settings.threads_per_block_y);
 
         kernel_check_convergence_t args;
-        args.create(wavefront_state, render_settings, color_pipeline_descriptor);
+        args.create(state, render_settings, color_pipeline_descriptor);
 
         kernel_check_convergence<<<n_block, threads_per_block, 0, user_stream>>>(args);
     }

@@ -20,13 +20,13 @@ namespace magik
         uint32_t n_isi_bin;
         uint32_t* d_x_sample;
 
-        __host__ void create(wavefront_state_t& wavefront_state, color_settings_t& color_settings, color_pipeline_descriptor_t& host_color_pipeline_descriptor, float* d_target_buffer)
+        __host__ void create(wavefront_state_t& state, color_settings_t& color_settings, color_pipeline_descriptor_t& host_color_pipeline_descriptor, float* d_target_buffer)
         {
-            x_resolution = wavefront_state.film.x_resolution;
-            y_resolution = wavefront_state.film.y_resolution;
+            x_resolution = state.film.x_resolution;
+            y_resolution = state.film.y_resolution;
 
-            d_intrinsic_spectral_irradiance = wavefront_state.film.pool.get<intrinsic_spectral_irradiance_t>();
-            d_x_sample = wavefront_state.film.pool.get<x_sample_t>();
+            d_intrinsic_spectral_irradiance = state.film.pool.get<intrinsic_spectral_irradiance_t>();
+            d_x_sample = state.film.pool.get<x_sample_t>();
             d_renderbuffer = d_target_buffer;
             color_pipeline_descriptor = host_color_pipeline_descriptor;
 
@@ -56,22 +56,22 @@ namespace magik
         args.d_renderbuffer[thread_id * 3 + 2] = display_color.z;
     }
 
-    void launch_kernel_splat_to_renderbuffer_sync(wavefront_state_t& wavefront_state, cudaStream_t user_stream, render_settings_t& render_settings, color_settings_t& color_settings, color_pipeline_descriptor_t& color_pipeline_descriptor, float* d_renderbuffer)
+    void launch_kernel_splat_to_renderbuffer_sync(wavefront_state_t& state, stage_t& stage, color_pipeline_descriptor_t &color_pipeline_descriptor, float* d_renderbuffer, cudaStream_t user_stream)
     {
         if(!d_renderbuffer) return;
 
-        dim3 threads_per_block = dim3(render_settings.threads_per_block_x, render_settings.threads_per_block_y, 1);
-        dim3 n_block = magik::compute_n_blocks(wavefront_state.film.x_resolution, wavefront_state.film.y_resolution, render_settings.threads_per_block_x, render_settings.threads_per_block_y);
+        dim3 threads_per_block = dim3(stage.render_settings.threads_per_block_x, stage.render_settings.threads_per_block_y, 1);
+        dim3 n_block = magik::compute_n_blocks(state.film.x_resolution, state.film.y_resolution, stage.render_settings.threads_per_block_x, stage.render_settings.threads_per_block_y);
 
         kernel_splat_to_renderbuffer_t args;
-        args.create(wavefront_state, color_settings, color_pipeline_descriptor, d_renderbuffer);
+        args.create(state, stage.color_settings, color_pipeline_descriptor, d_renderbuffer);
 
         check_cuda_errors(cudaStreamSynchronize(user_stream));
 
         bool successful = dispatch_list(supported_view_transforms{}, color_pipeline_descriptor.view_transform_type, [&](auto tag)
         {
             constexpr auto T = decltype(tag)::value;
-            kernel_splat_to_renderbuffer<T><<<n_block, threads_per_block, 0, user_stream>>>(generic_view_transform_t<T>::make_params(color_settings), args);
+            kernel_splat_to_renderbuffer<T><<<n_block, threads_per_block, 0, user_stream>>>(generic_view_transform_t<T>::make_params(stage.color_settings), args);
 
         });
 

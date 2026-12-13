@@ -35,8 +35,8 @@ namespace magik
 
         __host__ void create(wavefront_state_t& wavefront_state, stage_t& stage)
         {
-            auto& ray_pool = wavefront_state.ray.pool;
-            auto& queue_pool = wavefront_state.queue.pool;
+            auto& ray_pool = wavefront_state.paths.ray_pool;
+            auto& queue_pool = wavefront_state.paths.queue_pool;
             auto& film_pool = wavefront_state.film.pool;
 
             d_redistribute_queue_count = queue_pool.get_count_ptr<redistribute_queue_t>();
@@ -106,16 +106,16 @@ namespace magik
         args.d_free_queue_id[slot] = ray_id;
     }
 
-    void launch_kernel_redistribute_radiance_async(wavefront_state_t& wavefront_state, cudaStream_t user_stream, stage_t& stage)
+    void launch_kernel_redistribute_radiance_async(wavefront_state_t& state, stage_t& stage, cudaStream_t user_stream)
     {
         uint32_t threads_per_block = stage.render_settings.wavefront_threads_per_block;
-        uint32_t n_block = (wavefront_state.queue.ceiling + threads_per_block - 1) / threads_per_block;
+        uint32_t n_block = (state.paths.queue_pool.ceiling + threads_per_block - 1) / threads_per_block;
 
         kernel_redistribute_radiance_args_t args;
-        args.create(wavefront_state, stage);
+        args.create(state, stage);
 
         kernel_redistribute_radiance<<<n_block, threads_per_block, 0, user_stream>>>(args);
 
-        wavefront_state.queue.pool.zero_count_async<redistribute_queue_t>(user_stream);
+        state.paths.queue_pool.zero_count_async<redistribute_queue_t>(user_stream);
     }
 }

@@ -26,11 +26,11 @@ namespace magik
         uint32_t n_geodesic_step_limit;
         uint32_t n_reflected_limit;
 
-        __host__ void create(wavefront_state_t& wavefront_state, render_settings_t& render_settings)
+        __host__ void create(wavefront_state_t& state, render_settings_t& render_settings)
         {
-            auto& ray_pool = wavefront_state.ray.pool;
-            auto& queue_pool = wavefront_state.queue.pool; 
-            auto& film_pool = wavefront_state.film.pool; 
+            auto& ray_pool = state.paths.ray_pool;
+            auto& queue_pool = state.paths.queue_pool; 
+            auto& film_pool = state.film.pool; 
 
             d_n_geodesic_step = ray_pool.get<n_geodesic_step_t>();
             d_n_reflected = ray_pool.get<n_reflected_t>();
@@ -81,16 +81,16 @@ namespace magik
         }
     }
 
-    void launch_kernel_enforce_ray_limits_async(wavefront_state_t& wavefront_state, cudaStream_t user_stream, render_settings_t& render_settings)
+    void launch_kernel_enforce_ray_limits_async(wavefront_state_t& state, render_settings_t& render_settings, cudaStream_t user_stream)
     {
         uint32_t threads_per_block = render_settings.wavefront_threads_per_block;
-        uint32_t n_block = (wavefront_state.queue.ceiling + threads_per_block - 1) / threads_per_block;
+        uint32_t n_block = (state.paths.queue_pool.ceiling + threads_per_block - 1) / threads_per_block;
 
         kernel_enforce_ray_limits_args_t args;
-        args.create(wavefront_state, render_settings);
+        args.create(state, render_settings);
 
         kernel_enforce_ray_limits<<<n_block, threads_per_block, 0, user_stream>>>(args);
 
-        wavefront_state.queue.pool.zero_count_async<advance_A_queue_t>(user_stream);
+        state.paths.queue_pool.zero_count_async<advance_A_queue_t>(user_stream);
     }
 }
