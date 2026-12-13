@@ -18,10 +18,7 @@ namespace magik
         auto& ray_pool = state.paths.ray_pool;
         auto& queue_pool = state.paths.queue_pool;
         auto& convergence_pool = state.progress.convergence_pool;
-        
-        state.film.x_resolution = x_resolution;
-        state.film.y_resolution = y_resolution;
-        state.film.n_isi_bin = n_isi_bin;
+
         uint32_t n_pixel = x_resolution*y_resolution;
 
         film_pool.set_n_dimension<intrinsic_spectral_irradiance_t>(n_isi_bin);
@@ -170,7 +167,7 @@ namespace magik
         auto& active_settings = stage.render_settings;
         auto& active_camera = stage.optical_system_settings;
         auto& film_pool = state.film.pool;
-        launch_kernel_check_convergence_async(state, active_settings, color_pipeline, user_stream);
+        launch_kernel_check_convergence_async(state, stage, color_pipeline, user_stream);
         launch_active_pixel_compaction_async(state.memory.d_cub_scratch, state.memory.total_size_cub_scratch, state.progress.convergence_pool.get<needs_samples_t>(), state.progress.convergence_pool.get<active_pixel_t>(), state.progress.d_n_active, film_pool.n_element_count, user_stream);
     }
 

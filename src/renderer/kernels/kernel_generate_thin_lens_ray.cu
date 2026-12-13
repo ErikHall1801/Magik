@@ -50,8 +50,9 @@ namespace magik
             d_initial_conditions_queue_id = queue_pool.get_id_ptr<initial_conditions_queue_t>();
             d_initial_conditions_queue_count = queue_pool.get_count_ptr<initial_conditions_queue_t>();
 
-            x_resolution = state.film.x_resolution;
-            y_resolution = state.film.y_resolution;
+            auto& optical_system_settings = stage.optical_system_settings;
+            x_resolution = optical_system_settings.x_resolution;
+            y_resolution = optical_system_settings.y_resolution;
 
             max_wavelength_nm = stage.color_settings.isi_max_wavelength_nm;
             min_wavelength_nm = stage.color_settings.isi_min_wavelength_nm;

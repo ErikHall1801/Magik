@@ -20,10 +20,10 @@ namespace magik
         uint32_t n_isi_bin;
         uint32_t* d_x_sample;
 
-        __host__ void create(wavefront_state_t& state, color_settings_t& color_settings, color_pipeline_descriptor_t& host_color_pipeline_descriptor, float* d_target_buffer)
+        __host__ void create(wavefront_state_t& state, color_settings_t& color_settings, color_pipeline_descriptor_t& host_color_pipeline_descriptor, uint32_t host_x_resolution, uint32_t host_y_resolution, float* d_target_buffer)
         {
-            x_resolution = state.film.x_resolution;
-            y_resolution = state.film.y_resolution;
+            x_resolution = host_x_resolution;
+            y_resolution = host_y_resolution;
 
             d_intrinsic_spectral_irradiance = state.film.pool.get<intrinsic_spectral_irradiance_t>();
             d_x_sample = state.film.pool.get<x_sample_t>();
@@ -61,10 +61,10 @@ namespace magik
         if(!d_renderbuffer) return;
 
         dim3 threads_per_block = dim3(stage.render_settings.threads_per_block_x, stage.render_settings.threads_per_block_y, 1);
-        dim3 n_block = magik::compute_n_blocks(state.film.x_resolution, state.film.y_resolution, stage.render_settings.threads_per_block_x, stage.render_settings.threads_per_block_y);
+        dim3 n_block = magik::compute_n_blocks(stage.optical_system_settings.x_resolution, stage.optical_system_settings.y_resolution, stage.render_settings.threads_per_block_x, stage.render_settings.threads_per_block_y);
 
         kernel_splat_to_renderbuffer_t args;
-        args.create(state, stage.color_settings, color_pipeline_descriptor, d_renderbuffer);
+        args.create(state, stage.color_settings, color_pipeline_descriptor, stage.optical_system_settings.x_resolution, stage.optical_system_settings.y_resolution, d_renderbuffer);
 
         check_cuda_errors(cudaStreamSynchronize(user_stream));
 

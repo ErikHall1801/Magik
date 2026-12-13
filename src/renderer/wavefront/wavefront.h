@@ -78,9 +78,6 @@ namespace magik
         */
         struct film_t
         {
-            uint64_t x_resolution;
-            uint64_t y_resolution;
-            uint64_t n_isi_bin;
             film_pool_layout pool;
         } film;
 

@@ -115,16 +115,17 @@ namespace magik
         uint32_t* d_n_batch;
         bool* d_needs_samples;
 
-        __host__ void create(wavefront_state_t& state, render_settings_t& render_settings, color_pipeline_descriptor_t& color_pipeline_descriptor)
+        __host__ void create(wavefront_state_t& state, stage_t& stage, color_pipeline_descriptor_t& color_pipeline_descriptor)
         {
-            x_resolution = state.film.x_resolution;
-            y_resolution = state.film.y_resolution;
+            auto& optical_system_settings = stage.optical_system_settings;
+            x_resolution = optical_system_settings.x_resolution;
+            y_resolution = optical_system_settings.y_resolution;
+            n_isi_bin = stage.color_settings.n_isi_bin;
 
-            n_isi_bin = state.film.n_isi_bin;
-            x_sample_min = render_settings.x_sample_min;
-            x_sample_max = render_settings.x_sample_max;
-            noise_threshold = render_settings.noise_threshold;
-            noise_floor = render_settings.noise_floor;
+            x_sample_min = stage.render_settings.x_sample_min;
+            x_sample_max = stage.render_settings.x_sample_max;
+            noise_threshold = stage.render_settings.noise_threshold;
+            noise_floor = stage.render_settings.noise_floor;
 
             color_pipeline = color_pipeline_descriptor;
 
@@ -189,13 +190,13 @@ namespace magik
         args.d_needs_samples[pixel_id] = rel_errorf > args.noise_threshold;
     }
 
-    void launch_kernel_check_convergence_async(wavefront_state_t& state, render_settings_t& render_settings, color_pipeline_descriptor_t& color_pipeline_descriptor, cudaStream_t user_stream)
+    void launch_kernel_check_convergence_async(wavefront_state_t& state, stage_t& stage, color_pipeline_descriptor_t& color_pipeline_descriptor, cudaStream_t user_stream)
     {
-        dim3 threads_per_block = dim3(render_settings.threads_per_block_x, render_settings.threads_per_block_y, 1);
-        dim3 n_block = magik::compute_n_blocks(state.film.x_resolution, state.film.y_resolution, render_settings.threads_per_block_x, render_settings.threads_per_block_y);
+        dim3 threads_per_block = dim3(stage.render_settings.threads_per_block_x, stage.render_settings.threads_per_block_y, 1);
+        dim3 n_block = magik::compute_n_blocks(stage.optical_system_settings.x_resolution, stage.optical_system_settings.y_resolution, stage.render_settings.threads_per_block_x, stage.render_settings.threads_per_block_y);
 
         kernel_check_convergence_t args;
-        args.create(state, render_settings, color_pipeline_descriptor);
+        args.create(state, stage, color_pipeline_descriptor);
 
         kernel_check_convergence<<<n_block, threads_per_block, 0, user_stream>>>(args);
     }
