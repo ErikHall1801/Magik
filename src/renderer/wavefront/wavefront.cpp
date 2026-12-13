@@ -207,7 +207,7 @@ namespace magik
         paths.n_per_frame_total_bxdf_items_processed = queue_array[i_bxdf + stride_to_count_copies];
         paths.n_per_frame_total_redistribute_items_processed = queue_array[i_redistribute + stride_to_count_copies];
 
-        MAGIK_ASSERT((queue_array[i_advance_A] +  queue_array[i_complete] + queue_array[i_work] + queue_array[i_free]) == stage.render_settings.ray_pool_capacity, "Rays leak !");
+        MAGIK_ASSERT((queue_array[i_advance_A] +  queue_array[i_complete] + queue_array[i_work] + queue_array[i_free] + queue_array[i_redistribute]) == paths.ray_pool.n_element_count, "Rays leak !");
 
         check_cuda_errors(cudaMemsetAsync(d_count_base + stride_to_count_copies, 0x0, stride_to_count_copies * sizeof(uint32_t), user_stream));
     }

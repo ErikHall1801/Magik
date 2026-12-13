@@ -159,6 +159,10 @@ namespace magik
             kernel_intersect<T><<<n_block, threads_per_block, 0, user_stream>>>(metric<T>::make_params(stage.relativity_settings, time_reversed), args);
         });
 
+        check_cuda_errors(cudaGetLastError());
+
+        MAGIK_ASSERT(successful, "Kernel launch failure");
+
         state.paths.queue_pool.zero_count_async<intersect_queue_t>(user_stream);
     }
 }

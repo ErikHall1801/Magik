@@ -106,6 +106,7 @@ namespace magik
         args.create(state, stage, color_pipeline_descriptor);
 
         kernel_generate_thin_lens_ray<<<n_block, threads_per_block, 0, user_stream>>>(args);
+        check_cuda_errors(cudaGetLastError());
         
         state.paths.queue_pool.zero_count_async<lens_queue_t>(user_stream);
     }

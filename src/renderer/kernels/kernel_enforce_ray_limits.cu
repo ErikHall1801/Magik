@@ -17,11 +17,11 @@ namespace magik
         uint32_t* d_advance_B_queue_count = nullptr;
         uint32_t* d_advance_B_queue_id = nullptr;
 
-        uint32_t* d_free_queue_count = nullptr;
-        uint32_t* d_free_queue_id = nullptr;
+        uint32_t* d_redistribute_queue_count = nullptr;
+        uint32_t* d_redistribute_queue_id = nullptr;
         
         uint32_t* d_pixel_id = nullptr;
-        uint32_t* d_x_sample = nullptr;
+        float* d_spectral_radiance = nullptr;
 
         uint32_t n_geodesic_step_limit;
         uint32_t n_reflected_limit;
@@ -30,7 +30,6 @@ namespace magik
         {
             auto& ray_pool = state.paths.ray_pool;
             auto& queue_pool = state.paths.queue_pool; 
-            auto& film_pool = state.film.pool; 
 
             d_n_geodesic_step = ray_pool.get<n_geodesic_step_t>();
             d_n_reflected = ray_pool.get<n_reflected_t>();
@@ -39,11 +38,11 @@ namespace magik
             d_advance_A_queue_id = queue_pool.get_id_ptr<advance_A_queue_t>();
             d_advance_B_queue_count = queue_pool.get_count_ptr<advance_B_queue_t>();
             d_advance_B_queue_id = queue_pool.get_id_ptr<advance_B_queue_t>();
-            d_free_queue_count = queue_pool.get_count_ptr<free_queue_t>();
-            d_free_queue_id = queue_pool.get_id_ptr<free_queue_t>();
+            d_redistribute_queue_count = queue_pool.get_count_ptr<redistribute_queue_t>();
+            d_redistribute_queue_id = queue_pool.get_id_ptr<redistribute_queue_t>();
 
             d_pixel_id = ray_pool.get<pixel_id_t>();
-            d_x_sample = film_pool.get<x_sample_t>();
+            d_spectral_radiance = ray_pool.get<spectral_radiance_t>();
 
             n_geodesic_step_limit = render_settings.n_geodesic_step_limit;
             n_reflected_limit = render_settings.n_reflected_limit;
@@ -70,9 +69,9 @@ namespace magik
 
         if(terminate)
         {
-            slot = atomicAdd(args.d_free_queue_count, 1);
-            args.d_free_queue_id[slot] = ray_id;
-            atomicAdd(&args.d_x_sample[pixel_id], 1);
+            slot = atomicAdd(args.d_redistribute_queue_count, 1);
+            args.d_redistribute_queue_id[slot] = ray_id;
+            args.d_spectral_radiance[ray_id] = 0.0f;
         }
         else
         {
@@ -90,6 +89,7 @@ namespace magik
         args.create(state, render_settings);
 
         kernel_enforce_ray_limits<<<n_block, threads_per_block, 0, user_stream>>>(args);
+        check_cuda_errors(cudaGetLastError());
 
         state.paths.queue_pool.zero_count_async<advance_A_queue_t>(user_stream);
     }

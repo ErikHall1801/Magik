@@ -90,6 +90,7 @@ namespace magik
         args.create(state, render_settings);
 
         kernel_assign_from_work_queue<<<n_block, threads_per_block, 0, user_stream>>>(args);
+        check_cuda_errors(cudaGetLastError());
 
         state.paths.queue_pool.zero_count_async<work_queue_t>(user_stream);
     }
