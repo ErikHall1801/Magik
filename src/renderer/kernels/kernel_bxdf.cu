@@ -26,7 +26,7 @@ namespace magik
         uint32_t* d_hit_matter_slot = nullptr;
         vec4f* d_hit_normal = nullptr;
         float* d_sensor_wavelength_nm = nullptr;
-        curandState_t* d_random_device = nullptr;
+        curandStatePhilox4_32_10* d_random_device = nullptr;
         uint32_t* d_n_reflected = nullptr;
         float* d_spectral_radiance = nullptr;
         vec4f* d_current_four_position = nullptr;

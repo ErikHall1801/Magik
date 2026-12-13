@@ -47,10 +47,10 @@ namespace magik
         vec3f global_frame_geometric_normal;
         vec3f global_frame_facing_normal;
 
-        curandState_t* random_device;
+        curandStatePhilox4_32_10* random_device;
     };
 
-    static __device__ __inline__ bxdf_velocity_context generate_velocity_context(float sensor_wavelength_nm, float length_scale, float initial_four_vector_contraction, float affine_parameter, float delta_affine_parameter, float throughput, vec4f current_dimensionless_four_position, vec4f current_dimensionless_four_momentum, vec4f next_dimensionless_four_position, vec4f next_dimensionless_four_momentum, vec4f momentum_derivative_start, vec4f momentum_derivative_end, vec3f global_frame_geometric_normal, curandState_t* random_device)
+    static __device__ __inline__ bxdf_velocity_context generate_velocity_context(float sensor_wavelength_nm, float length_scale, float initial_four_vector_contraction, float affine_parameter, float delta_affine_parameter, float throughput, vec4f current_dimensionless_four_position, vec4f current_dimensionless_four_momentum, vec4f next_dimensionless_four_position, vec4f next_dimensionless_four_momentum, vec4f momentum_derivative_start, vec4f momentum_derivative_end, vec3f global_frame_geometric_normal, curandStatePhilox4_32_10* random_device)
     {
         bxdf_velocity_context result;
         result.sensor_wavelength_nm = sensor_wavelength_nm;

@@ -8,7 +8,7 @@ namespace magik
 {
     struct kernel_generate_thin_lens_ray_args_t
     {
-        curandState_t* d_random_device = nullptr;
+        curandStatePhilox4_32_10* d_random_device = nullptr;
         uint32_t* d_pixel_id = nullptr;
         vec4f* d_initial_observer_spatial_direction = nullptr;
         vec4f* d_initial_observer_spatial_position = nullptr;

@@ -34,7 +34,7 @@ namespace magik
 
         unsigned long long* d_n_work_item_issued; 
         uint32_t* d_pixel_id;
-        curandState_t* d_random_device;
+        curandStatePhilox4_32_10_t* d_random_device;
         uint32_t* d_active_pixel;
         unsigned long long* d_n_active;
 

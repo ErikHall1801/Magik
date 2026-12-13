@@ -5,14 +5,13 @@
 #include <cstdint>
 #include "cuda_runtime.h"
 #include <curand_kernel.h>
-#include "curand.h"
 
 namespace magik
 {
     struct ray_queue_base_t 
     {
         uint32_t* d_count = nullptr; 
-        uint32_t* d_id = nullptr; 
+        uint32_t* d_id = nullptr;
     };
 
     struct work_queue_t : ray_queue_base_t {};
@@ -151,7 +150,7 @@ namespace magik
     struct intrinsic_spectral_irradiance_t { using type = float; uint32_t n_dimension = 1; };
 
     // Randomness
-    struct random_device_t { using type = curandState_t; uint32_t n_dimension = 1; };
+    struct random_device_t { using type = curandStatePhilox4_32_10_t; uint32_t n_dimension = 1; }; 
 
     // Geodesic
     struct initial_observer_spatial_direction_t { using type = vec4f; uint32_t n_dimension = 1; };

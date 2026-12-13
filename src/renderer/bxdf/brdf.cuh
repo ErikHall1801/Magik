@@ -9,7 +9,7 @@
 
 namespace magik
 {
-    static __device__ __inline__ void sample_lambertian_brdf(vec3f* new_direction, float* monte_carlo_weight_adjustment, curandState_t* random_device, vec3f n)
+    static __device__ __inline__ void sample_lambertian_brdf(vec3f* new_direction, float* monte_carlo_weight_adjustment, curandStatePhilox4_32_10* random_device, vec3f n)
     {
         using ::sin;
         using ::cos;
