@@ -196,15 +196,16 @@ namespace magik
         paths.n_snapshot_retired = queue_header_array[i_complete].live_count;
         paths.n_work_count = queue_header_array[i_work].live_count;
         paths.n_snapshot_advance_A_ = queue_header_array[i_advance_A].live_count;
+        paths.n_snapshot_free = queue_header_array[i_free].live_count;
 
-        MAGIK_ASSERT((queue_header_array[i_advance_A].live_count +  queue_header_array[i_complete].live_count + queue_header_array[i_work].live_count + queue_header_array[i_free].live_count + queue_header_array[i_redistribute].live_count) == paths.ray_pool.n_element_count, "Rays leak !");
+        MAGIK_ASSERT((queue_header_array[i_advance_A].live_count +  queue_header_array[i_complete].live_count + queue_header_array[i_work].live_count + queue_header_array[i_free].live_count + queue_header_array[i_redistribute].live_count) == stage.render_settings.ray_pool_capacity, "Rays leak !");
     }
 
     static void refill_or_complete(wavefront_state_t &state, stage_t &stage, cudaStream_t &user_stream)
     {
         auto& paths = state.paths;
         auto& queue_pool = state.paths.queue_pool;
-        uint32_t free_queue_count = paths.n_per_frame_total_finished;
+        uint32_t free_queue_count = paths.n_snapshot_free;
         uint32_t paths_capacity = paths.ray_pool.n_element_count;
         uint32_t in_flight = paths.n_snapshot_in_flight;
         bool refill = (free_queue_count >= paths_capacity * stage.render_settings.refill_threshold) || (in_flight == 0 && free_queue_count > 0);

@@ -27,7 +27,6 @@ namespace magik
 
         uint32_t* d_initial_conditions_queue_id = nullptr;
         uint32_t* d_initial_conditions_queue_count = nullptr;
-        uint32_t* d_initial_conditions_queue_count_total = nullptr;
         uint32_t* d_advance_A_queue_id = nullptr;
         uint32_t* d_advance_A_queue_count = nullptr;
 
@@ -56,7 +55,6 @@ namespace magik
 
             d_initial_conditions_queue_id = queue_pool.get_id_device_ptr<initial_conditions_queue_t>();
             d_initial_conditions_queue_count = queue_pool.get_live_count_device_ptr<initial_conditions_queue_t>();
-            d_initial_conditions_queue_count_total = d_initial_conditions_queue_count + queue_pool.n_queue;
             d_advance_A_queue_id = queue_pool.get_id_device_ptr<advance_A_queue_t>();
             d_advance_A_queue_count = queue_pool.get_live_count_device_ptr<advance_A_queue_t>();
 
@@ -74,7 +72,6 @@ namespace magik
     template<e_magik_spacetime_metric_types T> static __global__ void kernel_generate_initial_conditions(typename metric<T>::params_t metric_parameters, kernel_generate_initial_conditions_args_t args)
     {
         uint32_t queue_index = blockIdx.x * blockDim.x + threadIdx.x;
-        if(queue_index == 0) { *args.d_initial_conditions_queue_count_total += *args.d_initial_conditions_queue_count; }
         if(queue_index >= *args.d_initial_conditions_queue_count) return;
         uint32_t ray_id = args.d_initial_conditions_queue_id[queue_index];
 

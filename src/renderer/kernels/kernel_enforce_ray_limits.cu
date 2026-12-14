@@ -11,7 +11,6 @@ namespace magik
         uint32_t* d_n_reflected = nullptr;
 
         uint32_t* d_advance_A_queue_count = nullptr;
-        uint32_t* d_advance_A_queue_count_total = nullptr;
         uint32_t* d_advance_A_queue_id = nullptr;
 
         uint32_t* d_advance_B_queue_count = nullptr;
@@ -34,7 +33,6 @@ namespace magik
             d_n_geodesic_step = ray_pool.get<n_geodesic_step_t>();
             d_n_reflected = ray_pool.get<n_reflected_t>();
             d_advance_A_queue_count = queue_pool.get_live_count_device_ptr<advance_A_queue_t>();
-            d_advance_A_queue_count_total = d_advance_A_queue_count + queue_pool.n_queue;
             d_advance_A_queue_id = queue_pool.get_id_device_ptr<advance_A_queue_t>();
             d_advance_B_queue_count = queue_pool.get_live_count_device_ptr<advance_B_queue_t>();
             d_advance_B_queue_id = queue_pool.get_id_device_ptr<advance_B_queue_t>();

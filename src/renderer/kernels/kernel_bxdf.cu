@@ -17,7 +17,6 @@ namespace magik
     {
         uint32_t* d_bxdf_queue_id = nullptr;
         uint32_t* d_bxdf_queue_count = nullptr;
-        uint32_t* d_bxdf_queue_count_total = nullptr;
         uint32_t* d_redistribute_queue_id = nullptr;
         uint32_t* d_redistribute_queue_count = nullptr;
         uint32_t* d_advance_A_queue_id = nullptr;
@@ -47,7 +46,6 @@ namespace magik
 
             d_bxdf_queue_id = queue_pool.get_id_device_ptr<bxdf_queue_t>();
             d_bxdf_queue_count = queue_pool.get_live_count_device_ptr<bxdf_queue_t>();
-            d_bxdf_queue_count_total = d_bxdf_queue_count + queue_pool.n_queue;
             d_redistribute_queue_id = queue_pool.get_id_device_ptr<redistribute_queue_t>();
             d_redistribute_queue_count = queue_pool.get_live_count_device_ptr<redistribute_queue_t>();
             d_advance_A_queue_id = queue_pool.get_id_device_ptr<advance_A_queue_t>();
@@ -74,7 +72,6 @@ namespace magik
     template<e_magik_spacetime_metric_types T, class bxdf_matter> static __global__ void kernel_bxdf(typename metric<T>::params_t metric_parameters, uint32_t kernel_matter_slot, kernel_bxdf_args_t args)
     {
         uint32_t queue_index = blockIdx.x * blockDim.x + threadIdx.x;
-        if(queue_index == 0) { *args.d_bxdf_queue_count_total += *args.d_bxdf_queue_count; }
         if(queue_index >= *args.d_bxdf_queue_count) return;
         uint32_t ray_id = args.d_bxdf_queue_id[queue_index];
         uint32_t matter_slot = args.d_hit_matter_slot[ray_id];

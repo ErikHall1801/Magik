@@ -10,7 +10,6 @@ namespace magik
     struct kernel_redistribute_radiance_args_t
     {
         uint32_t* d_redistribute_queue_count = nullptr;
-        uint32_t* d_redistribute_queue_count_total = nullptr;
         uint32_t* d_redistribute_queue_id = nullptr;
         uint32_t* d_free_queue_count = nullptr;
         uint32_t* d_free_queue_id = nullptr;
@@ -40,7 +39,6 @@ namespace magik
             auto& film_pool = wavefront_state.film.pool;
 
             d_redistribute_queue_count = queue_pool.get_live_count_device_ptr<redistribute_queue_t>();
-            d_redistribute_queue_count_total = d_redistribute_queue_count + queue_pool.n_queue;
             d_redistribute_queue_id = queue_pool.get_id_device_ptr<redistribute_queue_t>();
             d_free_queue_count = queue_pool.get_live_count_device_ptr<free_queue_t>();
             d_free_queue_id = queue_pool.get_id_device_ptr<free_queue_t>();
@@ -68,7 +66,6 @@ namespace magik
     __global__ static void kernel_redistribute_radiance(kernel_redistribute_radiance_args_t args)
     {
         uint32_t queue_index = blockIdx.x * blockDim.x + threadIdx.x;
-        if(queue_index == 0) { *args.d_redistribute_queue_count_total += *args.d_redistribute_queue_count; }
         if(queue_index >= *args.d_redistribute_queue_count) return;
         uint32_t ray_id = args.d_redistribute_queue_id[queue_index];
         uint32_t pixel_id = args.d_pixel_id[ray_id];

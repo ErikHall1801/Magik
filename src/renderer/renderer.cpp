@@ -301,16 +301,16 @@ namespace magik
                 manager->performance_statistics.total_render_framebuffer = 0;
 
                 manager->performance_statistics.paths_in_flight = manager->wavefront_state.paths.n_snapshot_in_flight;
-                manager->performance_statistics.paths_started = manager->wavefront_state.paths.n_per_frame_total_started;
-                manager->performance_statistics.paths_finished = manager->wavefront_state.paths.n_per_frame_total_finished;
-                manager->performance_statistics.slots_retired = manager->wavefront_state.paths.n_snapshot_retired;
-                manager->performance_statistics.work_items_processed = manager->wavefront_state.paths.n_per_frame_total_work_items_processed;
-                manager->performance_statistics.lens_items_processed = manager->wavefront_state.paths.n_per_frame_total_lens_items_processed;
-                manager->performance_statistics.initial_conditions_processed = manager->wavefront_state.paths.n_per_frame_total_initial_conditions_processed;
-                manager->performance_statistics.advance_items_processed = manager->wavefront_state.paths.n_per_frame_total_advance_items_processed;
-                manager->performance_statistics.intersect_items_processed = manager->wavefront_state.paths.n_per_frame_total_intersect_items_processed;
-                manager->performance_statistics.bxdf_items_processed = manager->wavefront_state.paths.n_per_frame_total_bxdf_items_processed;
-                manager->performance_statistics.redistribute_items_processed = manager->wavefront_state.paths.n_per_frame_total_redistribute_items_processed;
+                manager->performance_statistics.paths_started = 0;
+                manager->performance_statistics.paths_finished = 0;
+                manager->performance_statistics.slots_retired = 0;
+                manager->performance_statistics.work_items_processed = 0;
+                manager->performance_statistics.lens_items_processed = 0;
+                manager->performance_statistics.initial_conditions_processed = 0;
+                manager->performance_statistics.advance_items_processed = 0;
+                manager->performance_statistics.intersect_items_processed = 0;
+                manager->performance_statistics.bxdf_items_processed = 0;
+                manager->performance_statistics.redistribute_items_processed = 0;
             }
 
             splat_to_renderbuffer(splat_to_renderbuffer_t::create(manager));

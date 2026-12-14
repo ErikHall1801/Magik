@@ -59,15 +59,7 @@ namespace magik
             uint32_t n_snapshot_retired = 0;
             uint32_t n_work_count = 0;
             uint32_t n_snapshot_advance_A_ = 0;
-            uint32_t n_per_frame_total_started = 0;
-            uint32_t n_per_frame_total_finished = 0;
-            uint32_t n_per_frame_total_work_items_processed = 0;
-            uint32_t n_per_frame_total_lens_items_processed = 0;
-            uint32_t n_per_frame_total_initial_conditions_processed = 0;
-            uint32_t n_per_frame_total_advance_items_processed = 0;
-            uint32_t n_per_frame_total_intersect_items_processed = 0;
-            uint32_t n_per_frame_total_bxdf_items_processed = 0;
-            uint32_t n_per_frame_total_redistribute_items_processed = 0;
+            uint32_t n_snapshot_free = 0;
             ray_pool_layout ray_pool;
             queue_pool_layout queue_pool;
         } paths;

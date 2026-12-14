@@ -17,7 +17,6 @@ namespace magik
 
         uint32_t* d_lens_queue_id = nullptr;
         uint32_t* d_lens_queue_count = nullptr;
-        uint32_t* d_lens_queue_count_total = nullptr;
         uint32_t* d_initial_conditions_queue_id = nullptr;
         uint32_t* d_initial_conditions_queue_count = nullptr;
 
@@ -46,7 +45,6 @@ namespace magik
             
             d_lens_queue_id = queue_pool.get_id_device_ptr<lens_queue_t>();
             d_lens_queue_count = queue_pool.get_live_count_device_ptr<lens_queue_t>();
-            d_lens_queue_count_total = d_lens_queue_count + queue_pool.n_queue;
             d_initial_conditions_queue_id = queue_pool.get_id_device_ptr<initial_conditions_queue_t>();
             d_initial_conditions_queue_count = queue_pool.get_live_count_device_ptr<initial_conditions_queue_t>();
 
@@ -68,7 +66,6 @@ namespace magik
     static __global__ void kernel_generate_thin_lens_ray(kernel_generate_thin_lens_ray_args_t args)
     {
         uint32_t queue_index = blockIdx.x * blockDim.x + threadIdx.x;
-        if(queue_index == 0) { *args.d_lens_queue_count_total += *args.d_lens_queue_count; }
         if(queue_index >= *args.d_lens_queue_count) return;
 
         uint32_t ray_id = args.d_lens_queue_id[queue_index];
