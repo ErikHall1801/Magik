@@ -45,13 +45,13 @@ namespace magik
             auto& ray_pool = state.paths.ray_pool;
             auto& queue_pool = state.paths.queue_pool; 
 
-            d_bxdf_queue_id = queue_pool.get_id_ptr<bxdf_queue_t>();
-            d_bxdf_queue_count = queue_pool.get_count_ptr<bxdf_queue_t>();
+            d_bxdf_queue_id = queue_pool.get_id_device_ptr<bxdf_queue_t>();
+            d_bxdf_queue_count = queue_pool.get_live_count_device_ptr<bxdf_queue_t>();
             d_bxdf_queue_count_total = d_bxdf_queue_count + queue_pool.n_queue;
-            d_redistribute_queue_id = queue_pool.get_id_ptr<redistribute_queue_t>();
-            d_redistribute_queue_count = queue_pool.get_count_ptr<redistribute_queue_t>();
-            d_advance_A_queue_id = queue_pool.get_id_ptr<advance_A_queue_t>();
-            d_advance_A_queue_count = queue_pool.get_count_ptr<advance_A_queue_t>();
+            d_redistribute_queue_id = queue_pool.get_id_device_ptr<redistribute_queue_t>();
+            d_redistribute_queue_count = queue_pool.get_live_count_device_ptr<redistribute_queue_t>();
+            d_advance_A_queue_id = queue_pool.get_id_device_ptr<advance_A_queue_t>();
+            d_advance_A_queue_count = queue_pool.get_live_count_device_ptr<advance_A_queue_t>();
             d_hit_matter_slot = ray_pool.get<hit_matter_slot_t>();
             d_hit_normal = ray_pool.get<hit_normal_t>();
             d_sensor_wavelength_nm = ray_pool.get<sensor_wavelength_nm_t>();

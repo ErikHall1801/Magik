@@ -41,13 +41,13 @@ namespace magik
             d_next_four_position = ray_pool.get<next_four_position_t>();
             d_hit_matter_slot = ray_pool.get<hit_matter_slot_t>();
             d_hit_normal = ray_pool.get<hit_normal_t>();
-            d_intersect_queue_count = queue_pool.get_count_ptr<intersect_queue_t>();
+            d_intersect_queue_count = queue_pool.get_live_count_device_ptr<intersect_queue_t>();
             d_intersect_queue_count_total = d_intersect_queue_count + queue_pool.n_queue;
-            d_intersect_queue_id = queue_pool.get_id_ptr<intersect_queue_t>();
-            d_advance_queue_A_count = queue_pool.get_count_ptr<advance_A_queue_t>();
-            d_advance_queue_A_id = queue_pool.get_id_ptr<advance_A_queue_t>();
-            d_bxdf_queue_count = queue_pool.get_count_ptr<bxdf_queue_t>();
-            d_bxdf_queue_id = queue_pool.get_id_ptr<bxdf_queue_t>();
+            d_intersect_queue_id = queue_pool.get_id_device_ptr<intersect_queue_t>();
+            d_advance_queue_A_count = queue_pool.get_live_count_device_ptr<advance_A_queue_t>();
+            d_advance_queue_A_id = queue_pool.get_id_device_ptr<advance_A_queue_t>();
+            d_bxdf_queue_count = queue_pool.get_live_count_device_ptr<bxdf_queue_t>();
+            d_bxdf_queue_id = queue_pool.get_id_device_ptr<bxdf_queue_t>();
 
             box_min = stage.box_min;
             box_max = stage.box_max;

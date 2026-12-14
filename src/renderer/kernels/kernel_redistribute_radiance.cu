@@ -39,11 +39,11 @@ namespace magik
             auto& queue_pool = wavefront_state.paths.queue_pool;
             auto& film_pool = wavefront_state.film.pool;
 
-            d_redistribute_queue_count = queue_pool.get_count_ptr<redistribute_queue_t>();
+            d_redistribute_queue_count = queue_pool.get_live_count_device_ptr<redistribute_queue_t>();
             d_redistribute_queue_count_total = d_redistribute_queue_count + queue_pool.n_queue;
-            d_redistribute_queue_id = queue_pool.get_id_ptr<redistribute_queue_t>();
-            d_free_queue_count = queue_pool.get_count_ptr<free_queue_t>();
-            d_free_queue_id = queue_pool.get_id_ptr<free_queue_t>();
+            d_redistribute_queue_id = queue_pool.get_id_device_ptr<redistribute_queue_t>();
+            d_free_queue_count = queue_pool.get_live_count_device_ptr<free_queue_t>();
+            d_free_queue_id = queue_pool.get_id_device_ptr<free_queue_t>();
             d_spectral_radiance = ray_pool.get<spectral_radiance_t>();
             d_throughput = ray_pool.get<throughput_t>();
             d_sensor_wavelength_nm = ray_pool.get<sensor_wavelength_nm_t>();

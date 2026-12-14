@@ -1,6 +1,9 @@
+#include "device_algorithms.cuh"
+
 #include <cub/device/device_select.cuh>
 #include <thrust/iterator/counting_iterator.h>
 #include "cuda_host_utilities.h"
+#include "ray.h"
 
 namespace magik
 {

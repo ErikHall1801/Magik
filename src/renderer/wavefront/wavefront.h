@@ -58,6 +58,7 @@ namespace magik
             uint32_t n_snapshot_in_flight = 0;
             uint32_t n_snapshot_retired = 0;
             uint32_t n_work_count = 0;
+            uint32_t n_snapshot_advance_A_ = 0;
             uint32_t n_per_frame_total_started = 0;
             uint32_t n_per_frame_total_finished = 0;
             uint32_t n_per_frame_total_work_items_processed = 0;
@@ -93,7 +94,7 @@ namespace magik
             uint64_t total_size_ray_pool = 0;
             uint64_t total_size_film_pool = 0;
             uint64_t total_size_convergence_pool = 0;
-            uint64_t total_size_cub_scratch = 0;
+            uint64_t total_size_cub_scratch_max = 0;
             void* d_cub_scratch = nullptr;
             device_mem_arena arena;
         } memory;

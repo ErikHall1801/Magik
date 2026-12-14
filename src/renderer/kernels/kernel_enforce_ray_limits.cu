@@ -33,13 +33,13 @@ namespace magik
 
             d_n_geodesic_step = ray_pool.get<n_geodesic_step_t>();
             d_n_reflected = ray_pool.get<n_reflected_t>();
-            d_advance_A_queue_count = queue_pool.get_count_ptr<advance_A_queue_t>();
+            d_advance_A_queue_count = queue_pool.get_live_count_device_ptr<advance_A_queue_t>();
             d_advance_A_queue_count_total = d_advance_A_queue_count + queue_pool.n_queue;
-            d_advance_A_queue_id = queue_pool.get_id_ptr<advance_A_queue_t>();
-            d_advance_B_queue_count = queue_pool.get_count_ptr<advance_B_queue_t>();
-            d_advance_B_queue_id = queue_pool.get_id_ptr<advance_B_queue_t>();
-            d_redistribute_queue_count = queue_pool.get_count_ptr<redistribute_queue_t>();
-            d_redistribute_queue_id = queue_pool.get_id_ptr<redistribute_queue_t>();
+            d_advance_A_queue_id = queue_pool.get_id_device_ptr<advance_A_queue_t>();
+            d_advance_B_queue_count = queue_pool.get_live_count_device_ptr<advance_B_queue_t>();
+            d_advance_B_queue_id = queue_pool.get_id_device_ptr<advance_B_queue_t>();
+            d_redistribute_queue_count = queue_pool.get_live_count_device_ptr<redistribute_queue_t>();
+            d_redistribute_queue_id = queue_pool.get_id_device_ptr<redistribute_queue_t>();
 
             d_pixel_id = ray_pool.get<pixel_id_t>();
             d_spectral_radiance = ray_pool.get<spectral_radiance_t>();

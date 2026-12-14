@@ -8,7 +8,7 @@
 #include "kernel_enforce_ray_limits.cuh"
 #include "kernel_redistribute_radiance.cuh" 
 #include "utility_kernels.cuh"
-#include "device_algorithms.cuh"
+#include "device_algorithms.cuh" 
 
 namespace magik
 {
@@ -28,10 +28,10 @@ namespace magik
         size_t total_size_ray_pool = ray_pool.total_bytes(ray_pool_capacity);
         size_t total_size_film_pool = film_pool.total_bytes(n_pixel);
         size_t total_size_convergence_pool = convergence_pool.total_bytes(n_pixel);
-        size_t total_size_cub_scratch = align_up(query_active_pixel_compaction_scratch_bytes(n_pixel), 256);
+        size_t total_size_cub_scratch_max = align_up(query_active_pixel_compaction_scratch_bytes(n_pixel), 256);
         size_t total_size_d_n_work_items_issued = align_up(sizeof(unsigned long long), 256);
         size_t total_size_d_n_active = align_up(sizeof(unsigned long long), 256);
-        total_size_bytes += align_up(total_size_queue_pool + total_size_ray_pool + total_size_film_pool + total_size_convergence_pool + total_size_cub_scratch + total_size_d_n_work_items_issued + total_size_d_n_active, 256);
+        total_size_bytes += align_up(total_size_queue_pool + total_size_ray_pool + total_size_film_pool + total_size_convergence_pool + total_size_cub_scratch_max + total_size_d_n_work_items_issued + total_size_d_n_active, 256);
 
         auto& arena = state.memory.arena;
         auto& progress = state.progress;
@@ -43,12 +43,12 @@ namespace magik
         convergence_pool.assign(&arena, n_pixel);
         progress.d_n_work_item_issued = (unsigned long long*)device_arena_push(&arena, sizeof(unsigned long long));
         progress.d_n_active = (unsigned long long*)device_arena_push(&arena, sizeof(unsigned long long));
-        memory.d_cub_scratch = device_arena_push(&arena, total_size_cub_scratch);
+        memory.d_cub_scratch = device_arena_push(&arena, total_size_cub_scratch_max);
         memory.total_size_queue_pool = total_size_queue_pool;
         memory.total_size_ray_pool = total_size_ray_pool;
         memory.total_size_film_pool = total_size_film_pool;
         memory.total_size_convergence_pool = total_size_convergence_pool;
-        memory.total_size_cub_scratch = total_size_cub_scratch;
+        memory.total_size_cub_scratch_max = total_size_cub_scratch_max;
 
         check_cuda_errors(cudaMemsetAsync(arena.d_base, 0x0, total_size_bytes, user_stream));
     }
@@ -62,7 +62,7 @@ namespace magik
         auto& queue_pool = state.paths.queue_pool;
         auto& ray_pool = state.paths.ray_pool;
         uint32_t n_paths = ray_pool.n_element_count;
-        queue_pool.reset_all_counts(user_stream);
+        queue_pool.reset_header_async(user_stream);
         queue_pool.ceiling = queue_pool.n_element_count;
         ray_pool.memset_async<spectral_radiance_t>(user_stream, n_paths, 0x0);
         ray_pool.memset_async<initial_four_vector_contraction_t>(user_stream, n_paths, 0x0);
@@ -86,7 +86,7 @@ namespace magik
 
         check_cuda_errors(cudaMemsetAsync(state.progress.d_n_work_item_issued, 0x0, sizeof(unsigned long long), user_stream));
 
-        launch_active_pixel_compaction_async(state.memory.d_cub_scratch, state.memory.total_size_cub_scratch, convergence_pool.get<needs_samples_t>(), convergence_pool.get<active_pixel_t>(), state.progress.d_n_active, n_pixel, user_stream);
+        launch_active_pixel_compaction_async(state.memory.d_cub_scratch, state.memory.total_size_cub_scratch_max, convergence_pool.get<needs_samples_t>(), convergence_pool.get<active_pixel_t>(), state.progress.d_n_active, n_pixel, user_stream);
         launch_kernel_generate_work_queue_async(state, wavefront_threads_per_block, user_stream);
     }
 
@@ -168,48 +168,36 @@ namespace magik
         auto& active_camera = stage.optical_system_settings;
         auto& film_pool = state.film.pool;
         launch_kernel_check_convergence_async(state, stage, color_pipeline, user_stream);
-        launch_active_pixel_compaction_async(state.memory.d_cub_scratch, state.memory.total_size_cub_scratch, state.progress.convergence_pool.get<needs_samples_t>(), state.progress.convergence_pool.get<active_pixel_t>(), state.progress.d_n_active, film_pool.n_element_count, user_stream);
+        launch_active_pixel_compaction_async(state.memory.d_cub_scratch, state.memory.total_size_cub_scratch_max, state.progress.convergence_pool.get<needs_samples_t>(), state.progress.convergence_pool.get<active_pixel_t>(), state.progress.d_n_active, film_pool.n_element_count, user_stream);
     }
 
     static void fetch_queue_counts_sync_point(wavefront_state_t &state, stage_t &stage, cudaStream_t &user_stream)
     {
         auto& queue_pool = state.paths.queue_pool;
-        auto d_count_base = queue_pool.d_count_base;
+        auto d_header_base = queue_pool.d_header_base;
 
-        constexpr uint32_t stride_to_count_copies = queue_pool_layout::n_queue;
-        uint32_t queue_array[2*stride_to_count_copies];
-
-        check_cuda_errors(cudaMemcpyAsync(queue_array, d_count_base, queue_pool.size_of_d_count_block, cudaMemcpyDeviceToHost, user_stream));
+        ray_queue_base_header_t queue_header_array[queue_pool_layout::n_queue];
+        check_cuda_errors(cudaMemcpyAsync(queue_header_array, d_header_base, sizeof(queue_header_array), cudaMemcpyDeviceToHost, user_stream));
         check_cuda_errors(cudaStreamSynchronize(user_stream));
 
-        uint64_t i_work = queue_pool.get_count_ptr<work_queue_t>() - d_count_base;
-        uint64_t i_lens = queue_pool.get_count_ptr<lens_queue_t>() - d_count_base;
-        uint64_t i_initial_conditions = queue_pool.get_count_ptr<initial_conditions_queue_t>() - d_count_base;
-        uint64_t i_advance_A = queue_pool.get_count_ptr<advance_A_queue_t>() - d_count_base;
-        uint64_t i_advance_B = queue_pool.get_count_ptr<advance_B_queue_t>() - d_count_base;
-        uint64_t i_intersect = queue_pool.get_count_ptr<intersect_queue_t>() - d_count_base;
-        uint64_t i_bxdf = queue_pool.get_count_ptr<bxdf_queue_t>() - d_count_base;
-        uint64_t i_redistribute = queue_pool.get_count_ptr<redistribute_queue_t>() - d_count_base;
-        uint64_t i_free = queue_pool.get_count_ptr<free_queue_t>() - d_count_base;
-        uint64_t i_complete = queue_pool.get_count_ptr<complete_queue_t>() - d_count_base;
+        // The idea is that we update this eventually so that the host itself calculates the runtime totlas 
+        uint32_t i_work = queue_pool.get_header_device_ptr<work_queue_t>() - d_header_base;
+        uint32_t i_initial_conditions = queue_pool.get_header_device_ptr<initial_conditions_queue_t>() - d_header_base;
+        uint32_t i_advance_A = queue_pool.get_header_device_ptr<advance_A_queue_t>() - d_header_base;
+        uint32_t i_advance_B = queue_pool.get_header_device_ptr<advance_B_queue_t>() - d_header_base;
+        uint32_t i_intersect = queue_pool.get_header_device_ptr<intersect_queue_t>() - d_header_base;
+        uint32_t i_bxdf = queue_pool.get_header_device_ptr<bxdf_queue_t>() - d_header_base;
+        uint32_t i_redistribute = queue_pool.get_header_device_ptr<redistribute_queue_t>() - d_header_base;
+        uint32_t i_free = queue_pool.get_header_device_ptr<free_queue_t>() - d_header_base;
+        uint32_t i_complete = queue_pool.get_header_device_ptr<complete_queue_t>() - d_header_base;
 
         auto& paths = state.paths;
-        paths.n_snapshot_in_flight = stage.render_settings.ray_pool_capacity - queue_array[i_complete] - queue_array[i_work] - queue_array[i_free];
-        paths.n_snapshot_retired = queue_array[i_complete];
-        paths.n_work_count = queue_array[i_work];
-        paths.n_per_frame_total_started = queue_array[i_lens + stride_to_count_copies];
-        paths.n_per_frame_total_finished = queue_array[i_free];
-        paths.n_per_frame_total_work_items_processed = queue_array[i_work + stride_to_count_copies];
-        paths.n_per_frame_total_lens_items_processed = queue_array[i_lens + stride_to_count_copies];
-        paths.n_per_frame_total_initial_conditions_processed = queue_array[i_initial_conditions + stride_to_count_copies];
-        paths.n_per_frame_total_advance_items_processed = queue_array[i_advance_A + stride_to_count_copies] + queue_array[i_advance_B + stride_to_count_copies];
-        paths.n_per_frame_total_intersect_items_processed = queue_array[i_intersect + stride_to_count_copies];
-        paths.n_per_frame_total_bxdf_items_processed = queue_array[i_bxdf + stride_to_count_copies];
-        paths.n_per_frame_total_redistribute_items_processed = queue_array[i_redistribute + stride_to_count_copies];
+        paths.n_snapshot_in_flight = stage.render_settings.ray_pool_capacity - queue_header_array[i_complete].live_count - queue_header_array[i_work].live_count - queue_header_array[i_free].live_count;
+        paths.n_snapshot_retired = queue_header_array[i_complete].live_count;
+        paths.n_work_count = queue_header_array[i_work].live_count;
+        paths.n_snapshot_advance_A_ = queue_header_array[i_advance_A].live_count;
 
-        MAGIK_ASSERT((queue_array[i_advance_A] +  queue_array[i_complete] + queue_array[i_work] + queue_array[i_free] + queue_array[i_redistribute]) == paths.ray_pool.n_element_count, "Rays leak !");
-
-        check_cuda_errors(cudaMemsetAsync(d_count_base + stride_to_count_copies, 0x0, stride_to_count_copies * sizeof(uint32_t), user_stream));
+        MAGIK_ASSERT((queue_header_array[i_advance_A].live_count +  queue_header_array[i_complete].live_count + queue_header_array[i_work].live_count + queue_header_array[i_free].live_count + queue_header_array[i_redistribute].live_count) == paths.ray_pool.n_element_count, "Rays leak !");
     }
 
     static void refill_or_complete(wavefront_state_t &state, stage_t &stage, cudaStream_t &user_stream)
@@ -238,11 +226,6 @@ namespace magik
         }
     }
 
-    static void sort_queues()
-    {
-
-    }
-
     void wavefront_cycle(wavefront_cycle_args_t args)
     {
         auto& state = args.wavefront_state;
@@ -256,6 +239,5 @@ namespace magik
         check_pixel_convergence(state, stage, color_pipeline, user_stream);
         fetch_queue_counts_sync_point(state, stage, user_stream);
         refill_or_complete(state, stage, user_stream);
-        sort_queues();
     }
 }

@@ -54,11 +54,11 @@ namespace magik
             d_n_reflected = ray_pool.get<n_reflected_t>();
             d_spectral_radiace = ray_pool.get<spectral_radiance_t>();
 
-            d_initial_conditions_queue_id = queue_pool.get_id_ptr<initial_conditions_queue_t>();
-            d_initial_conditions_queue_count = queue_pool.get_count_ptr<initial_conditions_queue_t>();
+            d_initial_conditions_queue_id = queue_pool.get_id_device_ptr<initial_conditions_queue_t>();
+            d_initial_conditions_queue_count = queue_pool.get_live_count_device_ptr<initial_conditions_queue_t>();
             d_initial_conditions_queue_count_total = d_initial_conditions_queue_count + queue_pool.n_queue;
-            d_advance_A_queue_id = queue_pool.get_id_ptr<advance_A_queue_t>();
-            d_advance_A_queue_count = queue_pool.get_count_ptr<advance_A_queue_t>();
+            d_advance_A_queue_id = queue_pool.get_id_device_ptr<advance_A_queue_t>();
+            d_advance_A_queue_count = queue_pool.get_live_count_device_ptr<advance_A_queue_t>();
 
             vec3f local_basis_x = stage.optical_system_settings.orientation * vec3f{1.0f, 0.0f, 0.0f};
             vec3f local_basis_y = stage.optical_system_settings.orientation * vec3f{0.0f, 1.0f, 0.0f};

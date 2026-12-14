@@ -44,11 +44,11 @@ namespace magik
             d_sensor_wavelength_nm = ray_pool.get<sensor_wavelength_nm_t>();
             d_throughput = ray_pool.get<throughput_t>();
             
-            d_lens_queue_id = queue_pool.get_id_ptr<lens_queue_t>();
-            d_lens_queue_count = queue_pool.get_count_ptr<lens_queue_t>();
+            d_lens_queue_id = queue_pool.get_id_device_ptr<lens_queue_t>();
+            d_lens_queue_count = queue_pool.get_live_count_device_ptr<lens_queue_t>();
             d_lens_queue_count_total = d_lens_queue_count + queue_pool.n_queue;
-            d_initial_conditions_queue_id = queue_pool.get_id_ptr<initial_conditions_queue_t>();
-            d_initial_conditions_queue_count = queue_pool.get_count_ptr<initial_conditions_queue_t>();
+            d_initial_conditions_queue_id = queue_pool.get_id_device_ptr<initial_conditions_queue_t>();
+            d_initial_conditions_queue_count = queue_pool.get_live_count_device_ptr<initial_conditions_queue_t>();
 
             auto& optical_system_settings = stage.optical_system_settings;
             x_resolution = optical_system_settings.x_resolution;

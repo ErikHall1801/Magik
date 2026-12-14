@@ -34,11 +34,11 @@ namespace magik
             auto& ray_pool = state.paths.ray_pool;
             auto& queue_pool = state.paths.queue_pool; 
 
-            d_advance_queue_count = queue_pool.get_count_ptr<advance_A_queue_t>();
+            d_advance_queue_count = queue_pool.get_live_count_device_ptr<advance_A_queue_t>();
             d_advance_queue_count_total = d_advance_queue_count + queue_pool.n_queue;
-            d_advance_queue_id = queue_pool.get_id_ptr<advance_A_queue_t>();
-            d_intersect_queue_count = queue_pool.get_count_ptr<intersect_queue_t>();
-            d_intersect_queue_id = queue_pool.get_id_ptr<intersect_queue_t>();  
+            d_advance_queue_id = queue_pool.get_id_device_ptr<advance_A_queue_t>();
+            d_intersect_queue_count = queue_pool.get_live_count_device_ptr<intersect_queue_t>();
+            d_intersect_queue_id = queue_pool.get_id_device_ptr<intersect_queue_t>();  
 
             d_next_four_position = ray_pool.get<next_four_position_t>();
             d_next_four_momentum = ray_pool.get<next_four_momentum_t>();

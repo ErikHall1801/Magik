@@ -8,9 +8,15 @@
 
 namespace magik
 {
+    struct ray_queue_base_header_t
+    {
+        uint32_t live_count = 0;
+        uint32_t disorder = 0;
+    };
+
     struct ray_queue_base_t 
     {
-        uint32_t* d_count = nullptr; 
+        ray_queue_base_header_t* d_header = nullptr;
         uint32_t* d_id = nullptr;
     };
 
@@ -36,91 +42,92 @@ namespace magik
 
     template<typename... T_queue> struct queue_pool_t : T_queue...
     {
-        uint32_t* d_count_base = nullptr;
-        uint32_t* d_id_base = nullptr;
+        static constexpr uint64_t n_queue = sizeof...(T_queue);
+        uint64_t n_element_count = 0;
+        uint64_t ceiling = 0;
 
-        size_t size_of_d_count_block = 0;
-        size_t size_of_d_id_block = 0;
+        ray_queue_base_header_t* d_header_base = nullptr;
+        uint64_t total_size_of_d_header_base = 0;
+        uint64_t total_size_of_d_id_base = 0;
 
-        static constexpr size_t n_queue = sizeof...(T_queue);
+        uint32_t* d_sort_id = nullptr;
+        uint32_t* d_sort_key_A = nullptr;
+        uint32_t* d_sort_key_B = nullptr;
+        uint64_t total_size_of_d_sort = 0;
 
-        size_t n_element_count = 0;
-        size_t ceiling = 0;
-
-        size_t total_bytes(const size_t n_element)
+        uint64_t total_bytes_id(const uint64_t n_element) const 
         {
-            size_t bytes_id = align_up(n_element * sizeof(uint32_t), 256);
-            size_t bytes_count = align_up(sizeof(uint32_t), 256);
-            return sizeof...(T_queue) * (bytes_id + bytes_count);
+            return n_queue*align_up(n_element*sizeof(uint32_t), 256);
         }
 
-        template<typename Q> uint32_t* get_count_ptr()
+        uint64_t total_bytes_header() const 
         {
-            return static_cast<const Q&>(*this).d_count;
+            return align_up(n_queue*sizeof(ray_queue_base_header_t), 256);
         }
 
-        template<typename Q> uint32_t* get_id_ptr()
+        uint64_t total_bytes_sort(const uint64_t n_element) const
         {
-            return static_cast<const Q&>(*this).d_id;
+            return 3*align_up(n_element*sizeof(uint32_t), 256);
         }
 
-        template<typename Q> void zero_count_async(cudaStream_t user_stream)
+        uint64_t total_bytes(const uint64_t n_element) const 
         {
-            check_cuda_errors(cudaMemsetAsync(get_count_ptr<Q>(), 0x0, sizeof(uint32_t), user_stream));
+            return (total_bytes_id(n_element) + total_bytes_header() + total_bytes_sort(n_element));
         }
 
-        template<typename Q> void set_count_async(uint32_t value, cudaStream_t user_stream)
+        void assign(device_mem_arena* arena, uint64_t n_element)
         {
-            check_cuda_errors(cudaMemcpyAsync(get_count_ptr<Q>(), &value, sizeof(uint32_t), cudaMemcpyHostToDevice, user_stream));
+            n_element_count = n_element;
+            total_size_of_d_header_base = total_bytes_header();
+            total_size_of_d_id_base = total_bytes_id(n_element);
+            total_size_of_d_sort = total_bytes_sort(n_element);
+
+            d_header_base = static_cast<ray_queue_base_header_t*>(device_arena_push(arena, n_queue * sizeof(ray_queue_base_header_t)));
+
+            uint64_t i = 0;
+            ((static_cast<T_queue&>(*this).d_header = d_header_base + i++), ...);
+            ((static_cast<T_queue&>(*this).d_id = static_cast<uint32_t*>(device_arena_push(arena, n_element * sizeof(uint32_t)))), ...);
+
+            d_sort_id = static_cast<uint32_t*>(device_arena_push(arena, n_element * sizeof(uint32_t)));
+            d_sort_key_A = static_cast<uint32_t*>(device_arena_push(arena, n_element * sizeof(uint32_t)));
+            d_sort_key_B = static_cast<uint32_t*>(device_arena_push(arena, n_element * sizeof(uint32_t)));
         }
 
-        void reset_all_counts(cudaStream_t user_stream)
+        template<typename Q> ray_queue_base_header_t* get_header_device_ptr() const 
         {
-            check_cuda_errors(cudaMemsetAsync(d_count_base, 0, size_of_d_count_block, user_stream));
+            return static_cast<const Q&>(*this).d_header; 
+        }
+
+        template<typename Q> uint32_t* get_id_device_ptr() const 
+        { 
+            return static_cast<const Q&>(*this).d_id; 
+        }
+
+        template<typename Q> uint32_t* get_live_count_device_ptr() const
+        {
+            return reinterpret_cast<uint32_t*>(reinterpret_cast<char*>(get_header_device_ptr<Q>()) + offsetof(ray_queue_base_header_t, live_count));
+        }
+
+        template<typename Q> void zero_count_async(cudaStream_t s) 
+        {
+            check_cuda_errors(cudaMemsetAsync(get_live_count_device_ptr<Q>(), 0, sizeof(uint32_t), s));
+        }
+
+        void reset_header_async(cudaStream_t s) 
+        { 
+            check_cuda_errors(cudaMemsetAsync(d_header_base, 0, n_queue * sizeof(ray_queue_base_header_t), s)); 
         }
 
         template<typename queue_A, typename queue_B> void swap_queues()
         {
-            auto& a = static_cast<queue_A&>(*this);
-            auto& b = static_cast<queue_B&>(*this);
-            std::swap(a.d_count, b.d_count);
-            std::swap(a.d_id, b.d_id);
+            std::swap(static_cast<queue_A&>(*this).d_header, static_cast<queue_B&>(*this).d_header);
+            std::swap(static_cast<queue_A&>(*this).d_id, static_cast<queue_B&>(*this).d_id);
         }
 
-        void assign(device_mem_arena* arena, const size_t n_element)
+        template<typename Q> void swap_id_with_sort_buffer()
         {
-            const size_t id_stride = (n_element + 63) & ~size_t(63);
-
-            size_t total_size_of_count = n_queue * sizeof(uint32_t) * 2;
-            size_t total_size_of_id = n_queue * id_stride * sizeof(uint32_t);
-
-            size_of_d_count_block = total_size_of_count;
-            size_of_d_id_block = total_size_of_id;
-
-            uint32_t* d_count_base_ptr = static_cast<uint32_t*>(device_arena_push(arena, total_size_of_count));
-            uint32_t* d_id_base_ptr = static_cast<uint32_t*>(device_arena_push(arena, total_size_of_id));
-
-            d_count_base = d_count_base_ptr;
-            d_id_base = d_id_base_ptr;
-
-            size_t i_push_count = 0;
-            auto push_count = [&](ray_queue_base_t& q)
-            {
-                q.d_count = d_count_base_ptr + i_push_count;
-                i_push_count++;
-            };
-            (push_count(static_cast<T_queue&>(*this)), ...);
-
-            size_t i_push_id = 0;
-            auto push_id = [&](ray_queue_base_t& q)
-            {
-                q.d_id = d_id_base_ptr + i_push_id * id_stride;
-                i_push_id++;
-            };
-            (push_id(static_cast<T_queue&>(*this)), ...);
-
-            n_element_count = n_element;
-        }
+            std::swap(static_cast<Q&>(*this).d_id, d_sort_id);
+        } 
     };
 
     // Info

@@ -6,20 +6,22 @@
 
 namespace magik
 {
-    __global__ static void kernel_generate_work_queue(uint64_t ray_pool_capacity, uint32_t* d_work_queue_id)
+    __global__ static void kernel_generate_work_queue(uint64_t n_element, uint32_t* d_work_queue_id, uint32_t* d_work_queue_live_count)
     {
         uint32_t thread_id = blockIdx.x * blockDim.x + threadIdx.x;
-        if(thread_id >= ray_pool_capacity) return;
+        if(thread_id == 0) { *d_work_queue_live_count = static_cast<uint32_t>(n_element); }
+        if(thread_id >= n_element) return;
         d_work_queue_id[thread_id] = thread_id;
     }
 
     void launch_kernel_generate_work_queue_async(wavefront_state_t& state, uint32_t wavefront_threads_per_block, cudaStream_t user_stream)
     {
-        uint32_t threads_per_block = wavefront_threads_per_block;
-        uint32_t n_block = (state.paths.ray_pool.n_element_count + threads_per_block - 1) / threads_per_block;
-        kernel_generate_work_queue<<<n_block, threads_per_block, 0, user_stream>>>(state.paths.ray_pool.n_element_count, state.paths.queue_pool.get_id_ptr<work_queue_t>());
+        auto& queue_pool = state.paths.queue_pool;
+        uint32_t n_element = static_cast<uint32_t>(state.paths.ray_pool.n_element_count);
+        uint32_t n_block = (n_element + wavefront_threads_per_block - 1) / wavefront_threads_per_block;
 
-        state.paths.queue_pool.set_count_async<work_queue_t>(state.paths.queue_pool.n_element_count, user_stream);
+        kernel_generate_work_queue<<<n_block, wavefront_threads_per_block, 0, user_stream>>>(n_element, queue_pool.get_id_device_ptr<work_queue_t>(), queue_pool.get_live_count_device_ptr<work_queue_t>());
+        check_cuda_errors(cudaGetLastError());
     }
 
     struct kernel_assign_from_work_queue_t
@@ -43,13 +45,13 @@ namespace magik
             auto& ray_pool = state.paths.ray_pool;
             auto& queue_pool = state.paths.queue_pool;
 
-            d_complete_queue_id = queue_pool.get_id_ptr<complete_queue_t>();
-            d_complete_queue_count = queue_pool.get_count_ptr<complete_queue_t>();
-            d_work_queue_id = queue_pool.get_id_ptr<work_queue_t>();
-            d_work_queue_count = queue_pool.get_count_ptr<work_queue_t>();
+            d_complete_queue_id = queue_pool.get_id_device_ptr<complete_queue_t>();
+            d_complete_queue_count = queue_pool.get_live_count_device_ptr<complete_queue_t>();
+            d_work_queue_id = queue_pool.get_id_device_ptr<work_queue_t>();
+            d_work_queue_count = queue_pool.get_live_count_device_ptr<work_queue_t>();
             d_work_queue_count_total = d_work_queue_count + queue_pool.n_queue;
-            d_lens_queue_id = queue_pool.get_id_ptr<lens_queue_t>();
-            d_lens_queue_count = queue_pool.get_count_ptr<lens_queue_t>();
+            d_lens_queue_id = queue_pool.get_id_device_ptr<lens_queue_t>();
+            d_lens_queue_count = queue_pool.get_live_count_device_ptr<lens_queue_t>();
             d_n_work_item_issued = state.progress.d_n_work_item_issued;;
             d_pixel_id = ray_pool.get<pixel_id_t>();
             d_random_device = ray_pool.get<random_device_t>();
