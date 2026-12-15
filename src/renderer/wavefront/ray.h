@@ -46,6 +46,7 @@ namespace magik
         uint64_t n_element_count = 0;
         uint64_t ceiling = 0;
 
+        ray_queue_base_header_t* h_header_base = nullptr;
         ray_queue_base_header_t* d_header_base = nullptr;
         uint64_t total_size_of_d_header_base = 0;
         uint64_t total_size_of_d_id_base = 0;
@@ -54,6 +55,16 @@ namespace magik
         uint32_t* d_sort_key_A = nullptr;
         uint32_t* d_sort_key_B = nullptr;
         uint64_t total_size_of_d_sort = 0;
+
+        void allocate_host_header_array()
+        {
+            check_cuda_errors(cudaMallocHost(&h_header_base, sizeof...(T_queue)*sizeof(ray_queue_base_header_t)));
+        }
+
+        void release_host_header_array()
+        {
+            check_cuda_errors(cudaFreeHost(h_header_base));
+        }
 
         uint64_t total_bytes_id(const uint64_t n_element) const 
         {

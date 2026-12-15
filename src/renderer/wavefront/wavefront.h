@@ -108,7 +108,7 @@ namespace magik
 
     void update_wavefront_state(update_wavefront_state_t args);
 
-    void release_wavefront_state(device_mem_arena* wavefront_state_arena, cudaStream_t user_stream);
+    void release_wavefront_state(wavefront_state_t& state, cudaStream_t user_stream);
 
     struct wavefront_cycle_args_t
     {

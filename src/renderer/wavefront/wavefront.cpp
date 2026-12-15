@@ -38,6 +38,7 @@ namespace magik
         auto& memory = state.memory;
         arena = device_arena_create_async(user_stream, total_size_bytes);
         queue_pool.assign(&arena, ray_pool_capacity);
+        queue_pool.allocate_host_header_array();
         ray_pool.assign(&arena, ray_pool_capacity);
         film_pool.assign(&arena, n_pixel);
         convergence_pool.assign(&arena, n_pixel);
@@ -94,7 +95,7 @@ namespace magik
 
     static void realloc_wavefront_state(wavefront_state_t& state, uint32_t ray_pool_capacity, uint32_t x_resolution, uint32_t y_resolution, uint32_t n_isi_bin, uint32_t wavefront_threads_per_block, cudaStream_t user_stream)
     {
-        release_wavefront_state(&state.memory.arena, user_stream);
+        release_wavefront_state(state, user_stream);
         allocate_wavefront_state_async(state, ray_pool_capacity, x_resolution, y_resolution, n_isi_bin, user_stream);
         reset_wavefront_state_async(state, wavefront_threads_per_block, user_stream);
     }
@@ -124,9 +125,10 @@ namespace magik
         args.update_policy = MAGIK_WAVEFRONT_UPDATE_POLICY_NONE;
     }
 
-    void release_wavefront_state(device_mem_arena* wavefront_state_arena, cudaStream_t user_stream)
+    void release_wavefront_state(wavefront_state_t& state, cudaStream_t user_stream)
     {
-        device_arena_destroy_async(user_stream, wavefront_state_arena);
+        device_arena_destroy_async(user_stream, &state.memory.arena);
+        state.paths.queue_pool.release_host_header_array();
         check_cuda_errors(cudaStreamSynchronize(user_stream));
         check_cuda_errors(cudaGetLastError());
     }
@@ -178,8 +180,8 @@ namespace magik
         auto& queue_pool = state.paths.queue_pool;
         auto d_header_base = queue_pool.d_header_base;
 
-        ray_queue_base_header_t queue_header_array[queue_pool_layout::n_queue];
-        check_cuda_errors(cudaMemcpyAsync(queue_header_array, d_header_base, sizeof(queue_header_array), cudaMemcpyDeviceToHost, user_stream));
+        auto queue_header_array = state.paths.queue_pool.h_header_base;
+        check_cuda_errors(cudaMemcpyAsync(queue_header_array, d_header_base, queue_pool.n_queue*sizeof(ray_queue_base_header_t), cudaMemcpyDeviceToHost, user_stream));
         check_cuda_errors(cudaStreamSynchronize(user_stream));
 
         // The idea is that we update this eventually so that the host itself calculates the runtime totlas

@@ -249,7 +249,7 @@ namespace magik
     struct release_t
     {
         render_framebuffer_t& render_framebuffer;
-        device_mem_arena* wavefront_state_arena;
+        wavefront_state_t& wavefront_state;
         cudaStream_t user_stream;
         cqs_borrow_registry_t& borrow_registry;
 
@@ -258,7 +258,7 @@ namespace magik
             return
             {
                 manager->render_framebuffer,
-                &manager->wavefront_state.memory.arena,
+                manager->wavefront_state,
                 static_cast<cudaStream_t>(manager->cuda_stream),
                 manager->cqs_streams.borrow_registry
             };
@@ -268,7 +268,7 @@ namespace magik
     static MAGIK_HOST void release(release_t args)
     {
         release_render_framebuffer(args.render_framebuffer);
-        release_wavefront_state(args.wavefront_state_arena, args.user_stream);
+        release_wavefront_state(args.wavefront_state, args.user_stream);
         release_cqs_borrow_registry(args.borrow_registry);
     }
 
