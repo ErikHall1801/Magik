@@ -93,13 +93,13 @@ namespace magik
         uint32_t threads_per_block = stage.render_settings.wavefront_threads_per_block;
         uint32_t n_block = (state.paths.queue_pool.ceiling + threads_per_block - 1) / threads_per_block;
 
-        kernel_advance_geodesic_args_t args;
-        args.create(state);
-        bool time_reversed = true;
-
         uint32_t n_key_bits = static_cast<uint32_t>(std::bit_width(state.paths.ray_pool.n_element_count - 1));
         auto& queue_pool = state.paths.queue_pool;
         sort_queue_async<advance_A_queue_t>(queue_pool, key_ray_id_t{}, n_key_bits, state.memory.d_cub_scratch, state.memory.total_size_cub_scratch_max, threads_per_block, user_stream);
+
+        kernel_advance_geodesic_args_t args;
+        args.create(state);
+        bool time_reversed = true;
 
         bool successful = dispatch_list(supported_metrics{}, stage.relativity_settings.metric_type, [&](auto tag)
         {
