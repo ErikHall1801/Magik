@@ -56,24 +56,110 @@ namespace magik
         e_magik_wavefront_state_update_policy_types& wavefront_update_policy;
         e_magik_color_pipeline_update_policy_types& color_pipeline_update_policy;
         magik_render_manager::activity_t& mgr_activity;
-        performance_statistics_t& mgr_performance_statistics;
+        float latest_total_ms;
+        float latest_wavefront_ms;
+        uint64_t total_borrow_registry_host;
+        uint64_t total_borrow_registry_device;
+        uint64_t total_borrow_registry_pinned;
+        uint64_t total_borrow_registry_unified;
+        uint64_t total_wavefront_ray_pool;
+        uint64_t total_wavefront_film_pool;
+        uint64_t total_wavefront_queue_pool;
+        uint64_t timestamp_ns;
+        uint64_t total_paths_completed;
+        uint32_t paths_in_flight;
 
         static MAGIK_HOST process_command_buffers_t create(magik_render_manager* manager)
         {
-            process_command_buffers_t result{manager->pending.convert_render_framebuffer, manager->cqs_streams.command.is_swap_ready.load(std::memory_order_acquire), manager->status.type, manager->status.reason, manager->cqs_streams, manager->render_framebuffer, manager->stage, manager->pending.framebuffer, manager->pending.wavefront, manager->pending.color_pipeline, manager->activity, manager->performance_statistics};
+            process_command_buffers_t result
+            {
+                manager->pending.convert_render_framebuffer, 
+                manager->cqs_streams.command.is_swap_ready.load(std::memory_order_acquire), 
+                manager->status.type, 
+                manager->status.reason, 
+                manager->cqs_streams, 
+                manager->render_framebuffer, 
+                manager->stage, 
+                manager->pending.framebuffer, 
+                manager->pending.wavefront, 
+                manager->pending.color_pipeline, 
+                manager->activity, 
+                manager->performance_statistics.latest_total_ms,
+                manager->performance_statistics.latest_wavefront_ms,
+                manager->performance_statistics.total_borrow_registry_host,
+                manager->performance_statistics.total_borrow_registry_device,
+                manager->performance_statistics.total_borrow_registry_pinned,
+                manager->performance_statistics.total_borrow_registry_unified,
+                manager->performance_statistics.total_wavefront_ray_pool,
+                manager->performance_statistics.total_wavefront_film_pool,
+                manager->performance_statistics.total_wavefront_queue_pool,
+                manager->performance_statistics.timestamp_ns,
+                manager->performance_statistics.total_paths_completed,
+                manager->performance_statistics.paths_in_flight
+            };
             return result;
         }
     };
 
     static MAGIK_HOST void process_mutating_commands(process_command_buffers_t args)
     {
-        command_context_t ctx{args.mgr_convert_render_framebuffer, args.is_swap_ready, args.framebuffer_update_policy, args.wavefront_update_policy, args.color_pipeline_update_policy, args.mgr_status, args.mgr_status_reason, args.mgr_cqs_stream, args.mgr_render_framebuffer, args.mgr_stage, args.mgr_activity.type, args.mgr_performance_statistics};
+        command_context_t ctx
+        {
+            args.mgr_convert_render_framebuffer, 
+            args.is_swap_ready, 
+            args.framebuffer_update_policy, 
+            args.wavefront_update_policy, 
+            args.color_pipeline_update_policy, 
+            args.mgr_status, 
+            args.mgr_status_reason, 
+            args.mgr_cqs_stream, 
+            args.mgr_render_framebuffer, 
+            args.mgr_stage, 
+            args.mgr_activity.type, 
+            args.latest_total_ms,
+            args.latest_wavefront_ms,
+            args.total_borrow_registry_host,
+            args.total_borrow_registry_device,
+            args.total_borrow_registry_pinned,
+            args.total_borrow_registry_unified,
+            args.total_wavefront_ray_pool,
+            args.total_wavefront_film_pool,
+            args.total_wavefront_queue_pool,
+            args.timestamp_ns,
+            args.total_paths_completed,
+            args.paths_in_flight
+        };
         consume_forward_mutating_commands(ctx);
     }
 
     static MAGIK_HOST void process_observering_commands(process_command_buffers_t args)
     {
-        command_context_t ctx{args.mgr_convert_render_framebuffer, args.is_swap_ready, args.framebuffer_update_policy, args.wavefront_update_policy, args.color_pipeline_update_policy, args.mgr_status, args.mgr_status_reason, args.mgr_cqs_stream, args.mgr_render_framebuffer, args.mgr_stage, args.mgr_activity.type, args.mgr_performance_statistics};
+        command_context_t ctx
+        {
+            args.mgr_convert_render_framebuffer, 
+            args.is_swap_ready, 
+            args.framebuffer_update_policy, 
+            args.wavefront_update_policy, 
+            args.color_pipeline_update_policy, 
+            args.mgr_status, 
+            args.mgr_status_reason, 
+            args.mgr_cqs_stream, 
+            args.mgr_render_framebuffer, 
+            args.mgr_stage, 
+            args.mgr_activity.type, 
+            args.latest_total_ms,
+            args.latest_wavefront_ms,
+            args.total_borrow_registry_host,
+            args.total_borrow_registry_device,
+            args.total_borrow_registry_pinned,
+            args.total_borrow_registry_unified,
+            args.total_wavefront_ray_pool,
+            args.total_wavefront_film_pool,
+            args.total_wavefront_queue_pool,
+            args.timestamp_ns,
+            args.total_paths_completed,
+            args.paths_in_flight
+        };        
         consume_forward_observing_commands(ctx);
     }
 
@@ -288,7 +374,7 @@ namespace magik
 
             set_activity(set_activity_t::create(manager));
 
-            manager->performance_statistics.latest_wavefront_cycle_time_ms = timer_measure_durration(compute_wavefront_sample, compute_wavefront_sample_t::create(manager));
+            manager->performance_statistics.latest_wavefront_ms = timer_measure_durration(compute_wavefront_sample, compute_wavefront_sample_t::create(manager));
 
             // mega tmp
             {
@@ -296,22 +382,14 @@ namespace magik
                 manager->performance_statistics.total_borrow_registry_device = sum_memory_usage_by_type<MAGIK_CQS_MEMORY_CUDA_DEVICE>(manager->cqs_streams.borrow_registry);
                 manager->performance_statistics.total_borrow_registry_pinned = sum_memory_usage_by_type<MAGIK_CQS_MEMORY_CUDA_HOST_PINNED>(manager->cqs_streams.borrow_registry);
                 manager->performance_statistics.total_borrow_registry_unified = sum_memory_usage_by_type<MAGIK_CQS_MEMORY_CUDA_UNIFIED>(manager->cqs_streams.borrow_registry);
+                
                 manager->performance_statistics.total_wavefront_ray_pool = manager->wavefront_state.memory.total_size_ray_pool;
                 manager->performance_statistics.total_wavefront_film_pool = manager->wavefront_state.memory.total_size_film_pool;
                 manager->performance_statistics.total_wavefront_queue_pool = manager->wavefront_state.memory.total_size_queue_pool;
-                manager->performance_statistics.total_render_framebuffer = 0;
 
-                manager->performance_statistics.paths_in_flight = manager->wavefront_state.paths.n_snapshot_in_flight;
-                manager->performance_statistics.paths_started = 0;
-                manager->performance_statistics.paths_finished = 0;
-                manager->performance_statistics.slots_retired = 0;
-                manager->performance_statistics.work_items_processed = 0;
-                manager->performance_statistics.lens_items_processed = 0;
-                manager->performance_statistics.initial_conditions_processed = 0;
-                manager->performance_statistics.advance_items_processed = 0;
-                manager->performance_statistics.intersect_items_processed = 0;
-                manager->performance_statistics.bxdf_items_processed = 0;
-                manager->performance_statistics.redistribute_items_processed = 0;
+                manager->performance_statistics.timestamp_ns = manager->wavefront_state.paths.sync_timepoint_ns;
+                manager->performance_statistics.total_paths_completed = manager->wavefront_state.progress.total_paths_completed;
+                manager->performance_statistics.paths_in_flight = manager->wavefront_state.paths.snapshot_n_in_flight;
             }
 
             if(manager->pending.convert_render_framebuffer)
@@ -324,7 +402,7 @@ namespace magik
 
             dispatch_event_buffer(dispatch_event_buffer_t::create(manager));
 
-            manager->performance_statistics.latest_total_cycle_time_ms = timer_stop(total_start);
+            manager->performance_statistics.latest_total_ms = timer_stop(total_start);
         }
 
         release(release_t::create(manager));

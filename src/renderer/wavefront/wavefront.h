@@ -7,6 +7,7 @@
 #include "stage.h"
 #include "cuda_runtime.h"
 #include "internal_error.h"
+#include "internal_sundial.h"
 
 namespace magik
 {
@@ -42,6 +43,7 @@ namespace magik
         {
             bool is_work_complete = false;
             uint64_t n_iteration = 0; 
+            uint64_t total_paths_completed = 0;
             unsigned long long* d_n_work_item_issued = nullptr;
             unsigned long long* d_n_active = nullptr;
             convergence_pool_layout convergence_pool;
@@ -55,11 +57,12 @@ namespace magik
         */
         struct paths_t
         {
-            uint32_t n_snapshot_in_flight = 0;
-            uint32_t n_snapshot_retired = 0;
-            uint32_t n_work_count = 0;
-            uint32_t n_snapshot_advance_A_ = 0;
-            uint32_t n_snapshot_free = 0;
+            uint64_t sync_timepoint_ns = 0;
+            uint32_t snapshot_n_in_flight = 0;
+            uint32_t snapshot_count_complete = 0;
+            uint32_t snapshot_count_work = 0;
+            uint32_t snapshot_count_advance_A = 0;
+            uint32_t snapshot_count_free = 0;
             ray_pool_layout ray_pool;
             queue_pool_layout queue_pool;
         } paths;

@@ -11,7 +11,7 @@
 #include <thread>
 #include <atomic>
 #include <cstring>
-#include "performance_statistics.h"
+#include "internal_sundial.h"
 
 struct magik_render_manager
 {
@@ -56,7 +56,30 @@ struct magik_render_manager
         magik::e_magik_color_pipeline_update_policy_types color_pipeline;
     } pending;
 
-    magik::performance_statistics_t performance_statistics;
+    struct performance_statistics_t
+    {
+        // Timings
+        float latest_total_ms = 0.0f;
+        float latest_wavefront_ms = 0.0f;
+
+        // General memory
+        uint64_t total_borrow_registry_host = 0;
+        uint64_t total_borrow_registry_device = 0;
+        uint64_t total_borrow_registry_pinned = 0;
+        uint64_t total_borrow_registry_unified = 0;
+
+        // Wavefront memory
+        uint64_t total_wavefront_ray_pool = 0;
+        uint64_t total_wavefront_film_pool = 0;
+        uint64_t total_wavefront_queue_pool = 0;
+
+        // Asset memory
+
+        // Wavefront performance
+        uint64_t timestamp_ns = 0;
+        uint64_t total_paths_completed = 0;
+        uint32_t paths_in_flight = 0;
+    } performance_statistics;
 
     MAGIK_HOST bool is_nominal()
     {

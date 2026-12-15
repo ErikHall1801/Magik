@@ -147,29 +147,18 @@ namespace magik
             {
                 magik_event_performance_statistics_submission_t evt{};
                 evt.header = magik_event_header_t{MAGIK_EVENT_PERFORMANCE_STATISTICS_SUBMISSION, sizeof(magik_event_performance_statistics_submission_t), cmd.header.user_handle};
-                evt.latest_total_ms = ctx.performance_statistics.latest_total_cycle_time_ms;
-                evt.latest_wavefront_ms = ctx.performance_statistics.latest_wavefront_cycle_time_ms;
-                evt.total_borrow_registry_host = ctx.performance_statistics.total_borrow_registry_host;
-                evt.total_borrow_registry_device = ctx.performance_statistics.total_borrow_registry_device;
-                evt.total_borrow_registry_pinned = ctx.performance_statistics.total_borrow_registry_pinned;
-                evt.total_borrow_registry_unified = ctx.performance_statistics.total_borrow_registry_unified;
-                evt.total_wavefront_ray_pool = ctx.performance_statistics.total_wavefront_ray_pool;
-                evt.total_wavefront_film_pool = ctx.performance_statistics.total_wavefront_film_pool;
-                evt.total_wavefront_queue_pool = ctx.performance_statistics.total_wavefront_queue_pool;
-                evt.total_render_framebuffer = ctx.performance_statistics.total_render_framebuffer;
-                
-                evt.paths_in_flight = ctx.performance_statistics.paths_in_flight;
-                evt.paths_started = ctx.performance_statistics.paths_started;
-                evt.paths_finished = ctx.performance_statistics.paths_finished;
-                evt.slots_retired = ctx.performance_statistics.slots_retired;
-                evt.work_items_processed = ctx.performance_statistics.work_items_processed;
-                evt.lens_items_processed = ctx.performance_statistics.lens_items_processed;
-                evt.initial_conditions_processed = ctx.performance_statistics.initial_conditions_processed;
-                evt.advance_items_processed = ctx.performance_statistics.advance_items_processed;
-                evt.intersect_items_processed = ctx.performance_statistics.intersect_items_processed;
-                evt.bxdf_items_processed = ctx.performance_statistics.bxdf_items_processed;
-                evt.redistribute_items_processed = ctx.performance_statistics.redistribute_items_processed;
-
+                evt.latest_total_ms = ctx.latest_total_ms;
+                evt.latest_wavefront_ms = ctx.latest_wavefront_ms;
+                evt.total_borrow_registry_host = ctx.total_borrow_registry_host;
+                evt.total_borrow_registry_device = ctx.total_borrow_registry_device;
+                evt.total_borrow_registry_pinned = ctx.total_borrow_registry_pinned;
+                evt.total_borrow_registry_unified = ctx.total_borrow_registry_unified;
+                evt.total_wavefront_ray_pool = ctx.total_wavefront_ray_pool;
+                evt.total_wavefront_film_pool = ctx.total_wavefront_film_pool;
+                evt.total_wavefront_queue_pool = ctx.total_wavefront_queue_pool;
+                evt.timestamp_ns = ctx.timestamp_ns;
+                evt.total_paths_completed = ctx.total_paths_completed;
+                evt.paths_in_flight = ctx.paths_in_flight;
                 push_element<magik_event_header_t>(ctx.cqs_streams.event.write, &evt);
             }
         ),

@@ -16,7 +16,7 @@
 #include <unordered_map>
 #include <vector>
 #include <random>
-#include "performance_statistics.h"
+#include "internal_sundial.h"
 
 namespace magik
 {
@@ -80,7 +80,18 @@ namespace magik
 
         e_magik_activity_types& activity_type;
 
-        performance_statistics_t& performance_statistics;
+        float latest_total_ms;
+        float latest_wavefront_ms;
+        uint64_t total_borrow_registry_host;
+        uint64_t total_borrow_registry_device;
+        uint64_t total_borrow_registry_pinned;
+        uint64_t total_borrow_registry_unified;
+        uint64_t total_wavefront_ray_pool;
+        uint64_t total_wavefront_film_pool;
+        uint64_t total_wavefront_queue_pool;
+        uint64_t timestamp_ns;
+        uint64_t total_paths_completed;
+        uint32_t paths_in_flight;
     };
 
     struct command_element_t

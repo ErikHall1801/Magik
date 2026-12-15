@@ -60,6 +60,7 @@ namespace magik
     {
         auto& progress = state.progress;
         progress.n_iteration = 0;
+        progress.total_paths_completed = 0;
         progress.is_work_complete = false;
 
         auto& queue_pool = state.paths.queue_pool;
@@ -144,24 +145,13 @@ namespace magik
 
         for(uint32_t n = 0; n < 8; n++)
         {
-            // launch_kernel_assign_from_work_queue_async(state, active_settings, user_stream);
-
-            // launch_kernel_generate_thin_lens_ray_async(state, stage, color_pipeline, user_stream);
-
-            // launch_kernel_generate_initial_conditions_async(state, stage, user_stream);
-
             launch_kernel_advance_geodesic_async(state, stage, user_stream);
-
             launch_kernel_intersect_async(state, stage, user_stream);
-
             launch_kernel_bxdf_async(state, stage, user_stream);
-
             launch_kernel_redistribute_radiance_async(state, stage, user_stream);
-
             launch_kernel_enforce_ray_limits_async(state, active_settings, user_stream);
 
             state.paths.queue_pool.swap_queues<advance_A_queue_t, advance_B_queue_t>();
-
             state.progress.n_iteration++;
         }
     }
@@ -196,11 +186,13 @@ namespace magik
         uint32_t i_complete = queue_pool.get_header_device_ptr<complete_queue_t>() - d_header_base;
 
         auto& paths = state.paths;
-        paths.n_snapshot_in_flight = stage.render_settings.ray_pool_capacity - queue_header_array[i_complete].live_count - queue_header_array[i_work].live_count - queue_header_array[i_free].live_count;
-        paths.n_snapshot_retired = queue_header_array[i_complete].live_count;
-        paths.n_work_count = queue_header_array[i_work].live_count;
-        paths.n_snapshot_advance_A_ = queue_header_array[i_advance_A].live_count;
-        paths.n_snapshot_free = queue_header_array[i_free].live_count;
+        paths.sync_timepoint_ns = time_now();
+        paths.snapshot_n_in_flight = stage.render_settings.ray_pool_capacity - queue_header_array[i_complete].live_count - queue_header_array[i_work].live_count - queue_header_array[i_free].live_count;
+        paths.snapshot_count_complete = queue_header_array[i_complete].live_count;
+        paths.snapshot_count_work = queue_header_array[i_work].live_count;
+        paths.snapshot_count_advance_A = queue_header_array[i_advance_A].live_count;
+        paths.snapshot_count_free = queue_header_array[i_free].live_count;
+        state.progress.total_paths_completed += queue_header_array[i_complete].live_count;
 
         MAGIK_ASSERT((queue_header_array[i_advance_A].live_count +  queue_header_array[i_complete].live_count + queue_header_array[i_work].live_count + queue_header_array[i_free].live_count + queue_header_array[i_redistribute].live_count) == stage.render_settings.ray_pool_capacity, "Rays leak !");
     }
@@ -209,21 +201,21 @@ namespace magik
     {
         auto& paths = state.paths;
         auto& queue_pool = state.paths.queue_pool;
-        uint32_t free_queue_count = paths.n_snapshot_free;
+        uint32_t free_queue_count = paths.snapshot_count_free;
         uint32_t paths_capacity = paths.ray_pool.n_element_count;
-        uint32_t in_flight = paths.n_snapshot_in_flight;
+        uint32_t in_flight = paths.snapshot_n_in_flight;
         bool refill = (free_queue_count >= paths_capacity * stage.render_settings.refill_threshold) || (in_flight == 0 && free_queue_count > 0);
 
         if(refill)
         {
             queue_pool.swap_queues<free_queue_t, work_queue_t>();
             queue_pool.zero_count_async<free_queue_t>(user_stream);
-            paths.n_work_count = free_queue_count;
+            paths.snapshot_count_work = free_queue_count;
         }
 
-        queue_pool.ceiling = in_flight + paths.n_work_count;
+        queue_pool.ceiling = in_flight + paths.snapshot_count_work;
 
-        if(paths.n_snapshot_retired == paths_capacity)
+        if(paths.snapshot_count_complete == paths_capacity)
         {
             state.progress.is_work_complete = true;
         }
@@ -243,13 +235,11 @@ namespace magik
         fetch_queue_counts_sync_point(state, stage, user_stream);
         refill_or_complete(state, stage, user_stream);
 
-        if(state.paths.n_work_count > 0)
+        if(state.paths.snapshot_count_work > 0)
         {
             auto& active_settings = stage.render_settings;
             launch_kernel_assign_from_work_queue_async(state, active_settings, user_stream);
-
             launch_kernel_generate_thin_lens_ray_async(state, stage, color_pipeline, user_stream);
-
             launch_kernel_generate_initial_conditions_async(state, stage, user_stream);
         }
     }

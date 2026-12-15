@@ -1222,30 +1222,23 @@ typedef struct MAGIK_ALIGN8 magik_event_performance_statistics_submission_t
     float latest_total_ms;
     float latest_wavefront_ms;
 
-    // Memory
+    // General memory
     uint64_t total_borrow_registry_host; // Amount of CPU (host - RAM) memory in bytes
     uint64_t total_borrow_registry_device; // Amount of GPU (device) memory in bytes
     uint64_t total_borrow_registry_pinned; // Amount of CUDA pinned (paged) memory in bytes
     uint64_t total_borrow_registry_unified; // Amount of CUDA unified (CPU - GPU accessable) memory in bytes
+
+    // Wavefront memory
     uint64_t total_wavefront_ray_pool; // Total size of the wavefront ray pool, that is the state of rays such as their momentum, position or wavelength, in bytes
     uint64_t total_wavefront_film_pool; // Total size of the film pool, x sample, intrinsic spectral irradiance, in bytes
     uint64_t total_wavefront_queue_pool; // Total size of the various internal queue's in bytes 
-    uint64_t total_render_framebuffer; // Size of the final render buffer in bytes
 
-    // Paths
-    uint32_t paths_in_flight; // Number of rays currently procssed by the wavefront
-    uint32_t paths_started; // How many paths have been added in the latest wavefront iteration
-    uint32_t paths_finished; // Number of rays put on the free queue latest wavefront iteration
-    uint32_t slots_retired; // Number of rays which were retried from the free queue 
+    // Assets memory
 
-    // Procssed items
-    uint32_t work_items_processed; // Cumulative number of ray's processed by the work assignment kernel
-    uint32_t lens_items_processed; // Cumulative number of ray's processed by the lens kernels 
-    uint32_t initial_conditions_processed; // Cumulative number of ray's processed by the initial conditions kernel
-    uint32_t advance_items_processed; // Cumulative number of ray's processed by the kernel responsible for advancing the geodesic
-    uint32_t intersect_items_processed; // Cumulative number of ray's processed by the intersection kernel
-    uint32_t bxdf_items_processed; // Cumulative number of ray's processed by the bxdf kernel
-    uint32_t redistribute_items_processed; // Cumulative number of ray's processed by the redistribution kernel 
+    // Wavefront performance
+    uint64_t timestamp_ns; // Host monotonic time at the wavefront sync point at which the following metrics were recorded
+    uint64_t total_paths_completed; // Cumulative number of completed paths since the last reset
+    uint32_t paths_in_flight; // Paths being actively processed
 } magik_event_performance_statistics_submission_t;
 
 // ################################################

@@ -11,7 +11,6 @@ namespace magik
     struct ray_queue_base_header_t
     {
         uint32_t live_count = 0;
-        uint32_t disorder = 0;
     };
 
     struct ray_queue_base_t 
