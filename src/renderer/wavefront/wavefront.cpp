@@ -144,11 +144,11 @@ namespace magik
 
         for(uint32_t n = 0; n < 8; n++)
         {
-            launch_kernel_assign_from_work_queue_async(state, active_settings, user_stream);
+            // launch_kernel_assign_from_work_queue_async(state, active_settings, user_stream);
 
-            launch_kernel_generate_thin_lens_ray_async(state, stage, color_pipeline, user_stream);
+            // launch_kernel_generate_thin_lens_ray_async(state, stage, color_pipeline, user_stream);
 
-            launch_kernel_generate_initial_conditions_async(state, stage, user_stream);
+            // launch_kernel_generate_initial_conditions_async(state, stage, user_stream);
 
             launch_kernel_advance_geodesic_async(state, stage, user_stream);
 
@@ -218,12 +218,10 @@ namespace magik
         {
             queue_pool.swap_queues<free_queue_t, work_queue_t>();
             queue_pool.zero_count_async<free_queue_t>(user_stream);
-            queue_pool.ceiling = in_flight + free_queue_count;
+            paths.n_work_count = free_queue_count;
         }
-        else
-        {
-            queue_pool.ceiling = in_flight;
-        }
+
+        queue_pool.ceiling = in_flight + paths.n_work_count;
 
         if(paths.n_snapshot_retired == paths_capacity)
         {
@@ -244,5 +242,15 @@ namespace magik
         check_pixel_convergence(state, stage, color_pipeline, user_stream);
         fetch_queue_counts_sync_point(state, stage, user_stream);
         refill_or_complete(state, stage, user_stream);
+
+        if(state.paths.n_work_count > 0)
+        {
+            auto& active_settings = stage.render_settings;
+            launch_kernel_assign_from_work_queue_async(state, active_settings, user_stream);
+
+            launch_kernel_generate_thin_lens_ray_async(state, stage, color_pipeline, user_stream);
+
+            launch_kernel_generate_initial_conditions_async(state, stage, user_stream);
+        }
     }
 }
