@@ -28,7 +28,7 @@ namespace magik
         size_t total_size_ray_pool = ray_pool.total_bytes(ray_pool_capacity);
         size_t total_size_film_pool = film_pool.total_bytes(n_pixel);
         size_t total_size_convergence_pool = convergence_pool.total_bytes(n_pixel);
-        size_t total_size_cub_scratch_max = align_up(query_active_pixel_compaction_scratch_bytes(n_pixel), 256);
+        size_t total_size_cub_scratch_max = align_up( std::max(query_active_pixel_compaction_scratch_bytes(n_pixel), query_queue_sort_scratch_bytes(n_pixel)) , 256);
         size_t total_size_d_n_work_items_issued = align_up(sizeof(unsigned long long), 256);
         size_t total_size_d_n_active = align_up(sizeof(unsigned long long), 256);
         total_size_bytes += align_up(total_size_queue_pool + total_size_ray_pool + total_size_film_pool + total_size_convergence_pool + total_size_cub_scratch_max + total_size_d_n_work_items_issued + total_size_d_n_active, 256);
@@ -180,7 +180,7 @@ namespace magik
         check_cuda_errors(cudaMemcpyAsync(queue_header_array, d_header_base, sizeof(queue_header_array), cudaMemcpyDeviceToHost, user_stream));
         check_cuda_errors(cudaStreamSynchronize(user_stream));
 
-        // The idea is that we update this eventually so that the host itself calculates the runtime totlas 
+        // The idea is that we update this eventually so that the host itself calculates the runtime totlas
         uint32_t i_work = queue_pool.get_header_device_ptr<work_queue_t>() - d_header_base;
         uint32_t i_initial_conditions = queue_pool.get_header_device_ptr<initial_conditions_queue_t>() - d_header_base;
         uint32_t i_advance_A = queue_pool.get_header_device_ptr<advance_A_queue_t>() - d_header_base;

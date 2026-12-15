@@ -3,14 +3,21 @@
 #include "cuda_host_utilities.h"
 #include "stage.h"
 
-#include "kernel_advance_geodesic.cuh"
 #include "relativity_utilities.cuh"
 #include "metric_minkowski.cuh"
 #include "metric_schwarzschild.cuh"
 #include "metric_kerr.cuh"
 
+#include "device_sort.cuh" 
+#include <bit>
+
 namespace magik
 {
+    struct key_ray_id_t
+    {
+        __device__ uint32_t operator()(uint32_t ray_id) const {return ray_id;}
+    };
+
     struct kernel_advance_geodesic_args_t
     {
         uint32_t* d_advance_queue_count = nullptr;
@@ -89,6 +96,10 @@ namespace magik
         kernel_advance_geodesic_args_t args;
         args.create(state);
         bool time_reversed = true;
+
+        uint32_t n_key_bits = static_cast<uint32_t>(std::bit_width(state.paths.ray_pool.n_element_count - 1));
+        auto& queue_pool = state.paths.queue_pool;
+        sort_queue_async<advance_A_queue_t>(queue_pool, key_ray_id_t{}, n_key_bits, state.memory.d_cub_scratch, state.memory.total_size_cub_scratch_max, threads_per_block, user_stream);
 
         bool successful = dispatch_list(supported_metrics{}, stage.relativity_settings.metric_type, [&](auto tag)
         {

@@ -1,9 +1,10 @@
 #include "device_algorithms.cuh"
 
 #include <cub/device/device_select.cuh>
+#include <cub/device/device_radix_sort.cuh>
 #include <thrust/iterator/counting_iterator.h>
 #include "cuda_host_utilities.h"
-#include "ray.h"
+#include "internal_error.h"
 
 namespace magik
 {
@@ -34,5 +35,14 @@ namespace magik
             d_n_active,
             static_cast<int>(n_pixel),
             user_stream));
+    }
+
+    size_t query_queue_sort_scratch_bytes(uint32_t n_element)
+    {
+        size_t scratch_bytes = 0;
+        cub::DoubleBuffer<uint32_t> keys(nullptr, nullptr);
+        cub::DoubleBuffer<uint32_t> ids(nullptr, nullptr);
+        check_cuda_errors(cub::DeviceRadixSort::SortPairs(nullptr, scratch_bytes, keys, ids, static_cast<int>(n_element), 0, 32));
+        return scratch_bytes; 
     }
 }
