@@ -25,7 +25,7 @@ namespace magik
         return scratch_bytes;
     }
 
-    void launch_active_pixel_compaction_async(void* d_scratch, size_t scratch_bytes, const bool* d_needs_samples, uint32_t* d_pixel_order, uint32_t* d_active_pixel, unsigned long long* d_n_active, uint32_t n_pixel, cudaStream_t user_stream)
+    void launch_active_pixel_compaction_async(void* d_scratch, size_t scratch_bytes, const bool* d_needs_samples, const uint32_t* d_pixel_order, uint32_t* d_active_pixel, unsigned long long* d_n_active, uint32_t n_pixel, cudaStream_t user_stream)
     {
         check_cuda_errors(cub::DeviceSelect::Flagged(
             d_scratch,
@@ -66,7 +66,7 @@ namespace magik
     {
         uint32_t thread_id = blockIdx.x * blockDim.x + threadIdx.x;
         if(thread_id >= x_resolution*y_resolution) return;
-        d_key[thread_id] = morton_2d(thread_id % x_resolution, thread_id / y_resolution);
+        d_key[thread_id] = morton_2d(thread_id % x_resolution, thread_id / x_resolution);
         d_pixel_id[thread_id] = thread_id;
     }
 
@@ -83,7 +83,7 @@ namespace magik
         check_cuda_errors(cudaMallocAsync(&d_value_in_tmp_buffer, n_pixel * sizeof(uint32_t), user_stream));
 
         uint32_t n_block = (n_pixel + threads_per_block - 1) / threads_per_block;
-        kernel_generate_morton_keys<<<n_block, threads_per_block, 0, user_stream>>>(d_key_in_tmp_buffer, d_key_out_tmp_buffer, x_resolution, y_resolution);
+        kernel_generate_morton_keys<<<n_block, threads_per_block, 0, user_stream>>>(d_key_in_tmp_buffer, d_value_in_tmp_buffer, x_resolution, y_resolution);
         check_cuda_errors(cudaGetLastError());
 
         size_t scratch_bytes = 0;
