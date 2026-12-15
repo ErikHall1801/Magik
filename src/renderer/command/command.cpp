@@ -243,6 +243,8 @@ namespace magik
                 evt._data = element->_data;
                 evt.memory_type = element->memory_type;
                 push_element<magik_event_header_t>(ctx.cqs_streams.event.write, &evt);
+
+                ctx.mgr_convert_render_framebuffer = true;
             }
         ),
 

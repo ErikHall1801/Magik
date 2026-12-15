@@ -50,6 +50,7 @@ struct magik_render_manager
 
     struct pending_t
     {
+        bool convert_render_framebuffer = true;
         magik::e_magik_render_framebuffer_update_policy_types framebuffer;
         magik::e_magik_wavefront_state_update_policy_types wavefront;
         magik::e_magik_color_pipeline_update_policy_types color_pipeline;

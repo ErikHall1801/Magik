@@ -45,6 +45,7 @@ namespace magik
 
     struct process_command_buffers_t
     {
+        bool& mgr_convert_render_framebuffer;
         bool is_swap_ready;
         e_magik_manager_status_types& mgr_status;
         e_magik_result_types& mgr_status_reason;
@@ -59,20 +60,20 @@ namespace magik
 
         static MAGIK_HOST process_command_buffers_t create(magik_render_manager* manager)
         {
-            process_command_buffers_t result{manager->cqs_streams.command.is_swap_ready.load(std::memory_order_acquire), manager->status.type, manager->status.reason, manager->cqs_streams, manager->render_framebuffer, manager->stage, manager->pending.framebuffer, manager->pending.wavefront, manager->pending.color_pipeline, manager->activity, manager->performance_statistics};
+            process_command_buffers_t result{manager->pending.convert_render_framebuffer, manager->cqs_streams.command.is_swap_ready.load(std::memory_order_acquire), manager->status.type, manager->status.reason, manager->cqs_streams, manager->render_framebuffer, manager->stage, manager->pending.framebuffer, manager->pending.wavefront, manager->pending.color_pipeline, manager->activity, manager->performance_statistics};
             return result;
         }
     };
 
     static MAGIK_HOST void process_mutating_commands(process_command_buffers_t args)
     {
-        command_context_t ctx{args.is_swap_ready, args.framebuffer_update_policy, args.wavefront_update_policy, args.color_pipeline_update_policy, args.mgr_status, args.mgr_status_reason, args.mgr_cqs_stream, args.mgr_render_framebuffer, args.mgr_stage, args.mgr_activity.type, args.mgr_performance_statistics};
+        command_context_t ctx{args.mgr_convert_render_framebuffer, args.is_swap_ready, args.framebuffer_update_policy, args.wavefront_update_policy, args.color_pipeline_update_policy, args.mgr_status, args.mgr_status_reason, args.mgr_cqs_stream, args.mgr_render_framebuffer, args.mgr_stage, args.mgr_activity.type, args.mgr_performance_statistics};
         consume_forward_mutating_commands(ctx);
     }
 
     static MAGIK_HOST void process_observering_commands(process_command_buffers_t args)
     {
-        command_context_t ctx{args.is_swap_ready, args.framebuffer_update_policy, args.wavefront_update_policy, args.color_pipeline_update_policy, args.mgr_status, args.mgr_status_reason, args.mgr_cqs_stream, args.mgr_render_framebuffer, args.mgr_stage, args.mgr_activity.type, args.mgr_performance_statistics};
+        command_context_t ctx{args.mgr_convert_render_framebuffer, args.is_swap_ready, args.framebuffer_update_policy, args.wavefront_update_policy, args.color_pipeline_update_policy, args.mgr_status, args.mgr_status_reason, args.mgr_cqs_stream, args.mgr_render_framebuffer, args.mgr_stage, args.mgr_activity.type, args.mgr_performance_statistics};
         consume_forward_observing_commands(ctx);
     }
 
@@ -313,7 +314,11 @@ namespace magik
                 manager->performance_statistics.redistribute_items_processed = 0;
             }
 
-            splat_to_renderbuffer(splat_to_renderbuffer_t::create(manager));
+            if(manager->pending.convert_render_framebuffer)
+            {
+                splat_to_renderbuffer(splat_to_renderbuffer_t::create(manager));
+                manager->pending.convert_render_framebuffer = false;
+            }
 
             process_observering_commands(pcb_args);
 

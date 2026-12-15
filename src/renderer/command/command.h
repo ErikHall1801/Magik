@@ -66,6 +66,7 @@ namespace magik
     // Command buffer specific
     struct command_context_t
     {
+        bool& mgr_convert_render_framebuffer;
         bool is_swap_ready;
         e_magik_render_framebuffer_update_policy_types& render_framebuffer_update_policy;
         e_magik_wavefront_state_update_policy_types& wavefront_update_policy;
