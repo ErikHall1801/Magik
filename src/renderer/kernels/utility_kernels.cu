@@ -3,6 +3,7 @@
 #include "cuda_host_utilities.h"
 #include "render_settings.h"
 #include "device_color_utilities.cuh"
+#include "internal_error.h"
 
 namespace magik
 {

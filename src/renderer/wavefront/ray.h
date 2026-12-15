@@ -147,6 +147,8 @@ namespace magik
 
     struct active_pixel_t { using type = uint32_t; uint32_t n_dimension = 1; };
 
+    struct pixel_order_t { using type = uint32_t; uint32_t n_dimension = 1; };
+
     // Spectral 
     struct sensor_wavelength_nm_t { using type = float; uint32_t n_dimension = 1; };
 

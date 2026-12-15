@@ -51,6 +51,8 @@ namespace magik
         memory.total_size_cub_scratch_max = total_size_cub_scratch_max;
 
         check_cuda_errors(cudaMemsetAsync(arena.d_base, 0x0, total_size_bytes, user_stream));
+
+        launch_kernel_compute_pixel_morton_value(progress.convergence_pool.get<pixel_order_t>(), x_resolution, y_resolution, 16, user_stream);
     }
 
     static void reset_wavefront_state_async(wavefront_state_t& state, uint32_t wavefront_threads_per_block, cudaStream_t user_stream)
@@ -86,7 +88,7 @@ namespace magik
 
         check_cuda_errors(cudaMemsetAsync(state.progress.d_n_work_item_issued, 0x0, sizeof(unsigned long long), user_stream));
 
-        launch_active_pixel_compaction_async(state.memory.d_cub_scratch, state.memory.total_size_cub_scratch_max, convergence_pool.get<needs_samples_t>(), convergence_pool.get<active_pixel_t>(), state.progress.d_n_active, n_pixel, user_stream);
+        launch_active_pixel_compaction_async(state.memory.d_cub_scratch, state.memory.total_size_cub_scratch_max, convergence_pool.get<needs_samples_t>(), progress.convergence_pool.get<pixel_order_t>(), convergence_pool.get<active_pixel_t>(), state.progress.d_n_active, n_pixel, user_stream);
         launch_kernel_generate_work_queue_async(state, wavefront_threads_per_block, user_stream);
     }
 
@@ -168,7 +170,7 @@ namespace magik
         auto& active_camera = stage.optical_system_settings;
         auto& film_pool = state.film.pool;
         launch_kernel_check_convergence_async(state, stage, color_pipeline, user_stream);
-        launch_active_pixel_compaction_async(state.memory.d_cub_scratch, state.memory.total_size_cub_scratch_max, state.progress.convergence_pool.get<needs_samples_t>(), state.progress.convergence_pool.get<active_pixel_t>(), state.progress.d_n_active, film_pool.n_element_count, user_stream);
+        launch_active_pixel_compaction_async(state.memory.d_cub_scratch, state.memory.total_size_cub_scratch_max, state.progress.convergence_pool.get<needs_samples_t>(), state.progress.convergence_pool.get<pixel_order_t>(), state.progress.convergence_pool.get<active_pixel_t>(), state.progress.d_n_active, film_pool.n_element_count, user_stream);
     }
 
     static void fetch_queue_counts_sync_point(wavefront_state_t &state, stage_t &stage, cudaStream_t &user_stream)

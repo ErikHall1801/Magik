@@ -16,7 +16,7 @@ namespace magik
 
     using film_pool_layout = soa_pool_t<intrinsic_spectral_irradiance_t, x_sample_t>;
 
-    using convergence_pool_layout = soa_pool_t<last_noise_test_scene_color_t, batch_mean_square_sum_t, last_noise_test_x_sample_t, n_batch_t, needs_samples_t, active_pixel_t>;
+    using convergence_pool_layout = soa_pool_t<last_noise_test_scene_color_t, batch_mean_square_sum_t, last_noise_test_x_sample_t, n_batch_t, needs_samples_t, active_pixel_t, pixel_order_t>;
 
     typedef enum e_magik_wavefront_state_update_policy_types : uint32_t
     {
@@ -94,7 +94,7 @@ namespace magik
 
     struct update_wavefront_state_t
     {
-        e_magik_wavefront_state_update_policy_types& update_policy;
+        e_magik_wavefront_state_update_policy_types& update_policy; 
 
         wavefront_state_t& state;
         cudaStream_t user_stream;
