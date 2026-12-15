@@ -192,7 +192,6 @@ namespace magik
         paths.snapshot_count_work = queue_header_array[i_work].live_count;
         paths.snapshot_count_advance_A = queue_header_array[i_advance_A].live_count;
         paths.snapshot_count_free = queue_header_array[i_free].live_count;
-        state.progress.total_paths_completed += queue_header_array[i_complete].live_count;
 
         MAGIK_ASSERT((queue_header_array[i_advance_A].live_count +  queue_header_array[i_complete].live_count + queue_header_array[i_work].live_count + queue_header_array[i_free].live_count + queue_header_array[i_redistribute].live_count) == stage.render_settings.ray_pool_capacity, "Rays leak !");
     }
@@ -211,6 +210,7 @@ namespace magik
             queue_pool.swap_queues<free_queue_t, work_queue_t>();
             queue_pool.zero_count_async<free_queue_t>(user_stream);
             paths.snapshot_count_work = free_queue_count;
+            state.progress.total_paths_completed += free_queue_count;
         }
 
         queue_pool.ceiling = in_flight + paths.snapshot_count_work;
