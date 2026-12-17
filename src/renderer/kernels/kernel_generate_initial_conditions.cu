@@ -19,8 +19,7 @@ namespace magik
         vec4f* d_next_four_position = nullptr;
         vec4f* d_next_four_momentum = nullptr;
         float* d_initial_four_vector_contraction = nullptr;
-        float* d_affine_parameter = nullptr;
-        float* d_delta_affine_parameter = nullptr;
+        vec2f* d_packed_affine_parameters = nullptr;
         uint32_t* d_n_geodesic_step = nullptr;
         uint32_t* d_n_reflected = nullptr;
         float* d_spectral_radiace = nullptr;
@@ -47,8 +46,7 @@ namespace magik
             d_next_four_position = ray_pool.get<next_four_position_t>();
             d_next_four_momentum = ray_pool.get<next_four_momentum_t>();
             d_initial_four_vector_contraction = ray_pool.get<initial_four_vector_contraction_t>();
-            d_affine_parameter = ray_pool.get<affine_parameter_t>();
-            d_delta_affine_parameter = ray_pool.get<delta_affine_parameter_t>();
+            d_packed_affine_parameters = ray_pool.get<packed_affine_parameters_t>();
             d_n_geodesic_step = ray_pool.get<n_geodesic_step_t>();
             d_n_reflected = ray_pool.get<n_reflected_t>();
             d_spectral_radiace = ray_pool.get<spectral_radiance_t>();
@@ -88,8 +86,7 @@ namespace magik
         args.d_next_four_position[ray_id] = initial_four_position;
         args.d_next_four_momentum[ray_id] = initial_four_momentum;
         args.d_initial_four_vector_contraction[ray_id] = vector_dot_product(four_velocity, initial_four_momentum);
-        args.d_affine_parameter[ray_id] = 0.0f;
-        args.d_delta_affine_parameter[ray_id] = metric<T>::initial_h_step();
+        args.d_packed_affine_parameters[ray_id] = {0.0f, metric<T>::initial_h_step()};
         args.d_n_geodesic_step[ray_id] = 0;
         args.d_n_reflected[ray_id] = 0;
         args.d_spectral_radiace[ray_id] = 0;

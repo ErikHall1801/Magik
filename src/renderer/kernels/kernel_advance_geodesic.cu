@@ -31,8 +31,7 @@ namespace magik
         vec4f* d_current_four_momentum = nullptr;
         vec4f* d_momentum_derivative_start = nullptr;
         vec4f* d_momentum_derivative_end = nullptr;
-        float* d_affine_parameter = nullptr;
-        float* d_delta_affine_parameter = nullptr;
+        vec2f* d_packed_affine_parameters = nullptr;
         uint32_t* d_n_geodesic_step = nullptr;
 
         __host__ void create(wavefront_state_t& state)
@@ -51,8 +50,7 @@ namespace magik
             d_current_four_momentum = ray_pool.get<current_four_momentum_t>();
             d_momentum_derivative_start = ray_pool.get<momentum_derivative_start_t>();
             d_momentum_derivative_end = ray_pool.get<momentum_derivative_end_t>();
-            d_affine_parameter = ray_pool.get<affine_parameter_t>();
-            d_delta_affine_parameter = ray_pool.get<delta_affine_parameter_t>();
+            d_packed_affine_parameters = ray_pool.get<packed_affine_parameters_t>();
             d_n_geodesic_step = ray_pool.get<n_geodesic_step_t>(); 
         }
     };
@@ -64,24 +62,14 @@ namespace magik
         uint32_t ray_id = args.d_advance_queue_id[queue_index];
 
         geodesic_step_values_t y1, y0{args.d_next_four_position[ray_id], args.d_next_four_momentum[ray_id]};
-        float h_step = args.d_delta_affine_parameter[ray_id], h_taken;
+        vec2f packed_affine_parameters = args.d_packed_affine_parameters[ray_id];
+        float h_step = packed_affine_parameters.y, h_taken;
 
         y1 = metric<T>::solve_step(y0, metric_parameters, &h_step, &h_taken);
 
         args.d_current_four_position[ray_id] = y1.four_position;
         args.d_current_four_momentum[ray_id] = y1.four_momentum;
-        // args.d_next_four_position[ray_id] = y1.four_position;
-        // args.d_next_four_momentum[ray_id] = y1.four_momentum;
-        args.d_affine_parameter[ray_id] += h_taken;
-        args.d_delta_affine_parameter[ray_id] = h_step;
-
-        // geodesic_step_values_t ys;
-        // ys = metric<T>::geodesic_rhs(y0, metric_parameters);
-        // args.d_momentum_derivative_start[ray_id] = ys.four_momentum;
-
-        // ys = metric<T>::geodesic_rhs(y1, metric_parameters);
-        // args.d_momentum_derivative_end[ray_id] = ys.four_momentum;
-
+        args.d_packed_affine_parameters[ray_id] = { packed_affine_parameters.x + h_taken, h_step };
         args.d_n_geodesic_step[ray_id]++;
 
         uint32_t slot = atomicAdd(args.d_intersect_queue_count, 1);

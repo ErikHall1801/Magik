@@ -70,8 +70,7 @@ namespace magik
         queue_pool.ceiling = queue_pool.n_element_count;
         ray_pool.memset_async<spectral_radiance_t>(user_stream, n_paths, 0x0);
         ray_pool.memset_async<initial_four_vector_contraction_t>(user_stream, n_paths, 0x0);
-        ray_pool.memset_async<affine_parameter_t>(user_stream, n_paths, 0x0);
-        ray_pool.memset_async<delta_affine_parameter_t>(user_stream, n_paths, 0x0);
+        ray_pool.memset_async<packed_affine_parameters_t>(user_stream, n_paths, 0x0);
         ray_pool.memset_async<n_geodesic_step_t>(user_stream, n_paths, 0x0);
         ray_pool.memset_async<n_reflected_t>(user_stream, n_paths, 0x0);
         ray_pool.memset_async<sensor_wavelength_nm_t>(user_stream, n_paths, 0x0);

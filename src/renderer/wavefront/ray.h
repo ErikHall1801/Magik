@@ -178,9 +178,11 @@ namespace magik
 
     struct initial_four_vector_contraction_t { using type = float; uint32_t n_dimension = 1; };
 
-    struct affine_parameter_t { using type = float; uint32_t n_dimension = 1; };
+    struct packed_affine_parameters_t { using type = vec2f; uint32_t n_dimension = 1; }; // .x := affine parameter, .y := delta affine
 
-    struct delta_affine_parameter_t { using type = float; uint32_t n_dimension = 1; };
+    // struct affine_parameter_t { using type = float; uint32_t n_dimension = 1; };
+
+    // struct delta_affine_parameter_t { using type = float; uint32_t n_dimension = 1; };
 
     struct current_four_position_t { using type = vec4f; uint32_t n_dimension = 1; };
 

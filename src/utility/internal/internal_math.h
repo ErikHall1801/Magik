@@ -516,7 +516,7 @@ namespace magik
     // ### 2-vector ###
     // ################
         // Struct
-        template<typename T> struct two_vector_type
+        template<typename T> struct alignas(2 * sizeof(T)) two_vector_type
         {
             T x = static_cast<T>(0);
             T y = static_cast<T>(0);

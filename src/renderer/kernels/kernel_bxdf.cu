@@ -36,8 +36,7 @@ namespace magik
         vec4f* d_momentum_derivative_end = nullptr;
         float* d_initial_four_vector_contraction = nullptr;
         float* d_throughput = nullptr;
-        float* d_affine_parameter = nullptr;
-        float* d_delta_affine_parameter = nullptr;
+        vec2f* d_packed_affine_parameters = nullptr;
 
         __host__ void create(wavefront_state_t& state)
         {
@@ -64,8 +63,7 @@ namespace magik
             d_momentum_derivative_end = ray_pool.get<momentum_derivative_end_t>();
             d_initial_four_vector_contraction = ray_pool.get<initial_four_vector_contraction_t>();
             d_throughput = ray_pool.get<throughput_t>();
-            d_affine_parameter = ray_pool.get<affine_parameter_t>();
-            d_delta_affine_parameter = ray_pool.get<delta_affine_parameter_t>();
+            d_packed_affine_parameters = ray_pool.get<packed_affine_parameters_t>();
         }
     };
 
@@ -77,7 +75,7 @@ namespace magik
         uint32_t matter_slot = args.d_hit_matter_slot[ray_id];
         if(matter_slot != kernel_matter_slot) return;
 
-        bxdf_velocity_context v_context = generate_velocity_context(args.d_sensor_wavelength_nm[ray_id], metric<T>::length_scale(metric_parameters), args.d_initial_four_vector_contraction[ray_id], args.d_affine_parameter[ray_id], args.d_delta_affine_parameter[ray_id], args.d_throughput[ray_id], args.d_current_four_position[ray_id], args.d_current_four_momentum[ray_id], args.d_next_four_position[ray_id], args.d_next_four_momentum[ray_id], args.d_momentum_derivative_start[ray_id], args.d_momentum_derivative_end[ray_id], vec3f{args.d_hit_normal[ray_id].x, args.d_hit_normal[ray_id].y, args.d_hit_normal[ray_id].z}, &args.d_random_device[ray_id]);
+        bxdf_velocity_context v_context = generate_velocity_context(args.d_sensor_wavelength_nm[ray_id], metric<T>::length_scale(metric_parameters), args.d_initial_four_vector_contraction[ray_id], args.d_packed_affine_parameters[ray_id].x, args.d_packed_affine_parameters[ray_id].y, args.d_throughput[ray_id], args.d_current_four_position[ray_id], args.d_current_four_momentum[ray_id], args.d_next_four_position[ray_id], args.d_next_four_momentum[ray_id], args.d_momentum_derivative_start[ray_id], args.d_momentum_derivative_end[ray_id], vec3f{args.d_hit_normal[ray_id].x, args.d_hit_normal[ray_id].y, args.d_hit_normal[ray_id].z}, &args.d_random_device[ray_id]);
         vec3f result_three_velocity = -bxdf_matter::local_proper_velocity_function(v_context); // Negated so authors direct physical velocities
 
         bxdf_material_context m_context = generate_material_context<T>(metric_parameters, v_context, -result_three_velocity / magik::speed_of_light);
