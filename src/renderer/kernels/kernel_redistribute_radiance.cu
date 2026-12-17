@@ -32,34 +32,36 @@ namespace magik
         float shutter_angle;
         uint32_t n_isi_bin;
 
-        __host__ void create(wavefront_state_t& wavefront_state, stage_t& stage)
+        __host__ static kernel_redistribute_radiance_args_t create(wavefront_state_t& wavefront_state, stage_t& stage)
         {
+            kernel_redistribute_radiance_args_t r;
             auto& ray_pool = wavefront_state.paths.ray_pool;
             auto& queue_pool = wavefront_state.paths.queue_pool;
             auto& film_pool = wavefront_state.film.pool;
 
-            d_redistribute_queue_count = queue_pool.get_live_count_device_ptr<redistribute_queue_t>();
-            d_redistribute_queue_id = queue_pool.get_id_device_ptr<redistribute_queue_t>();
-            d_free_queue_count = queue_pool.get_live_count_device_ptr<free_queue_t>();
-            d_free_queue_id = queue_pool.get_id_device_ptr<free_queue_t>();
-            d_spectral_radiance = ray_pool.get<spectral_radiance_t>();
-            d_throughput = ray_pool.get<throughput_t>();
-            d_sensor_wavelength_nm = ray_pool.get<sensor_wavelength_nm_t>();
-            d_pixel_id = ray_pool.get<pixel_id_t>();
+            r.d_redistribute_queue_count = queue_pool.get_live_count_device_ptr<redistribute_queue_t>();
+            r.d_redistribute_queue_id = queue_pool.get_id_device_ptr<redistribute_queue_t>();
+            r.d_free_queue_count = queue_pool.get_live_count_device_ptr<free_queue_t>();
+            r.d_free_queue_id = queue_pool.get_id_device_ptr<free_queue_t>();
+            r.d_spectral_radiance = ray_pool.get<spectral_radiance_t>();
+            r.d_throughput = ray_pool.get<throughput_t>();
+            r.d_sensor_wavelength_nm = ray_pool.get<sensor_wavelength_nm_t>();
+            r.d_pixel_id = ray_pool.get<pixel_id_t>();
             
-            d_x_sample = film_pool.get<x_sample_t>();
-            d_intrinsic_spectral_irradiance = film_pool.get<intrinsic_spectral_irradiance_t>();
+            r.d_x_sample = film_pool.get<x_sample_t>();
+            r.d_intrinsic_spectral_irradiance = film_pool.get<intrinsic_spectral_irradiance_t>();
 
-            isi_max_wavelength_nm = stage.color_settings.isi_max_wavelength_nm;
-            isi_min_wavelength_nm = stage.color_settings.isi_min_wavelength_nm;
-            redistribution_standard_deviation_nm = stage.color_settings.redistribution_standard_deviation_nm;
-            sensor_diagonal_mm = stage.optical_system_settings.sensor_diagonal_mm;
-            sensor_resolution_x = static_cast<float>(stage.optical_system_settings.x_resolution);
-            sensor_resolution_y = static_cast<float>(stage.optical_system_settings.y_resolution);
-            iso = stage.optical_system_settings.iso;
-            fps = stage.optical_system_settings.fps;
-            shutter_angle = stage.optical_system_settings.shutter_angle;
-            n_isi_bin = stage.color_settings.n_isi_bin;
+            r.isi_max_wavelength_nm = stage.color_settings.isi_max_wavelength_nm;
+            r.isi_min_wavelength_nm = stage.color_settings.isi_min_wavelength_nm;
+            r.redistribution_standard_deviation_nm = stage.color_settings.redistribution_standard_deviation_nm;
+            r.sensor_diagonal_mm = stage.optical_system_settings.sensor_diagonal_mm;
+            r.sensor_resolution_x = static_cast<float>(stage.optical_system_settings.x_resolution);
+            r.sensor_resolution_y = static_cast<float>(stage.optical_system_settings.y_resolution);
+            r.iso = stage.optical_system_settings.iso;
+            r.fps = stage.optical_system_settings.fps;
+            r.shutter_angle = stage.optical_system_settings.shutter_angle;
+            r.n_isi_bin = stage.color_settings.n_isi_bin;
+            return r;
         }
     };
 
@@ -108,8 +110,7 @@ namespace magik
         uint32_t threads_per_block = stage.render_settings.wavefront_threads_per_block;
         uint32_t n_block = (state.paths.queue_pool.ceiling + threads_per_block - 1) / threads_per_block;
 
-        kernel_redistribute_radiance_args_t args;
-        args.create(state, stage);
+        kernel_redistribute_radiance_args_t args = kernel_redistribute_radiance_args_t::create(state, stage);
 
         kernel_redistribute_radiance<<<n_block, threads_per_block, 0, user_stream>>>(args);
         check_cuda_errors(cudaGetLastError());

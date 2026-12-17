@@ -31,35 +31,37 @@ namespace magik
 
         color_pipeline_descriptor_t color_pipeline_descriptor;
 
-        __host__ void create(wavefront_state_t& state, stage_t& stage, color_pipeline_descriptor_t& host_color_pipeline_descriptor)
+        __host__ static kernel_generate_thin_lens_ray_args_t create(wavefront_state_t& state, stage_t& stage, color_pipeline_descriptor_t& host_color_pipeline_descriptor)
         {
+            kernel_generate_thin_lens_ray_args_t r;
             auto& ray_pool = state.paths.ray_pool;
             auto& queue_pool = state.paths.queue_pool;
 
-            d_random_device = ray_pool.get<random_device_t>();
-            d_pixel_id = ray_pool.get<pixel_id_t>();
-            d_initial_observer_spatial_direction = ray_pool.get<initial_observer_spatial_direction_t>();
-            d_initial_observer_spatial_position = ray_pool.get<initial_observer_spatial_position_t>();
-            d_sensor_wavelength_nm = ray_pool.get<sensor_wavelength_nm_t>();
-            d_throughput = ray_pool.get<throughput_t>();
+            r.d_random_device = ray_pool.get<random_device_t>();
+            r.d_pixel_id = ray_pool.get<pixel_id_t>();
+            r.d_initial_observer_spatial_direction = ray_pool.get<initial_observer_spatial_direction_t>();
+            r.d_initial_observer_spatial_position = ray_pool.get<initial_observer_spatial_position_t>();
+            r.d_sensor_wavelength_nm = ray_pool.get<sensor_wavelength_nm_t>();
+            r.d_throughput = ray_pool.get<throughput_t>();
             
-            d_lens_queue_id = queue_pool.get_id_device_ptr<lens_queue_t>();
-            d_lens_queue_count = queue_pool.get_live_count_device_ptr<lens_queue_t>();
-            d_initial_conditions_queue_id = queue_pool.get_id_device_ptr<initial_conditions_queue_t>();
-            d_initial_conditions_queue_count = queue_pool.get_live_count_device_ptr<initial_conditions_queue_t>();
+            r.d_lens_queue_id = queue_pool.get_id_device_ptr<lens_queue_t>();
+            r.d_lens_queue_count = queue_pool.get_live_count_device_ptr<lens_queue_t>();
+            r.d_initial_conditions_queue_id = queue_pool.get_id_device_ptr<initial_conditions_queue_t>();
+            r.d_initial_conditions_queue_count = queue_pool.get_live_count_device_ptr<initial_conditions_queue_t>();
 
             auto& optical_system_settings = stage.optical_system_settings;
-            x_resolution = optical_system_settings.x_resolution;
-            y_resolution = optical_system_settings.y_resolution;
+            r.x_resolution = optical_system_settings.x_resolution;
+            r.y_resolution = optical_system_settings.y_resolution;
 
-            max_wavelength_nm = stage.color_settings.isi_max_wavelength_nm;
-            min_wavelength_nm = stage.color_settings.isi_min_wavelength_nm;
-            focal_length = stage.optical_system_settings.focal_length;
-            sensor_diagonal_mm = stage.optical_system_settings.sensor_diagonal_mm;
-            position = stage.optical_system_settings.position;
-            orientation = stage.optical_system_settings.orientation;
+            r.max_wavelength_nm = stage.color_settings.isi_max_wavelength_nm;
+            r.min_wavelength_nm = stage.color_settings.isi_min_wavelength_nm;
+            r.focal_length = stage.optical_system_settings.focal_length;
+            r.sensor_diagonal_mm = stage.optical_system_settings.sensor_diagonal_mm;
+            r.position = stage.optical_system_settings.position;
+            r.orientation = stage.optical_system_settings.orientation;
 
-            color_pipeline_descriptor = host_color_pipeline_descriptor;
+            r.color_pipeline_descriptor = host_color_pipeline_descriptor;
+            return r;
         }
     };
 
@@ -96,15 +98,15 @@ namespace magik
 
     void launch_kernel_generate_thin_lens_ray_async(wavefront_state_t& state, stage_t& stage, color_pipeline_descriptor_t& color_pipeline_descriptor, cudaStream_t user_stream)
     {
+        auto& queue_pool = state.paths.queue_pool;
         uint32_t threads_per_block = stage.render_settings.wavefront_threads_per_block;
-        uint32_t n_block = (state.paths.queue_pool.ceiling + threads_per_block - 1) / threads_per_block;
+        uint32_t n_block = (queue_pool.ceiling + threads_per_block - 1) / threads_per_block;
 
-        kernel_generate_thin_lens_ray_args_t args;
-        args.create(state, stage, color_pipeline_descriptor);
+        kernel_generate_thin_lens_ray_args_t args = kernel_generate_thin_lens_ray_args_t::create(state, stage, color_pipeline_descriptor);
 
         kernel_generate_thin_lens_ray<<<n_block, threads_per_block, 0, user_stream>>>(args);
         check_cuda_errors(cudaGetLastError());
         
-        state.paths.queue_pool.zero_count_async<lens_queue_t>(user_stream);
+        queue_pool.zero_count_async<lens_queue_t>(user_stream);
     }
 }

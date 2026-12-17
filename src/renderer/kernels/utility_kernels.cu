@@ -40,22 +40,24 @@ namespace magik
         uint32_t* d_active_pixel;
         unsigned long long* d_n_active;
 
-        __host__ void create(wavefront_state_t& state, render_settings_t& render_settings)
+        __host__ static kernel_assign_from_work_queue_t create(wavefront_state_t& state, render_settings_t& render_settings)
         {
+            kernel_assign_from_work_queue_t r;
             auto& ray_pool = state.paths.ray_pool;
             auto& queue_pool = state.paths.queue_pool;
 
-            d_complete_queue_id = queue_pool.get_id_device_ptr<complete_queue_t>();
-            d_complete_queue_count = queue_pool.get_live_count_device_ptr<complete_queue_t>();
-            d_work_queue_id = queue_pool.get_id_device_ptr<work_queue_t>();
-            d_work_queue_count = queue_pool.get_live_count_device_ptr<work_queue_t>();
-            d_lens_queue_id = queue_pool.get_id_device_ptr<lens_queue_t>();
-            d_lens_queue_count = queue_pool.get_live_count_device_ptr<lens_queue_t>();
-            d_n_work_item_issued = state.progress.d_n_work_item_issued;;
-            d_pixel_id = ray_pool.get<pixel_id_t>();
-            d_random_device = ray_pool.get<random_device_t>();
-            d_active_pixel = state.progress.convergence_pool.get<active_pixel_t>();
-            d_n_active = state.progress.d_n_active;
+            r.d_complete_queue_id = queue_pool.get_id_device_ptr<complete_queue_t>();
+            r.d_complete_queue_count = queue_pool.get_live_count_device_ptr<complete_queue_t>();
+            r.d_work_queue_id = queue_pool.get_id_device_ptr<work_queue_t>();
+            r.d_work_queue_count = queue_pool.get_live_count_device_ptr<work_queue_t>();
+            r.d_lens_queue_id = queue_pool.get_id_device_ptr<lens_queue_t>();
+            r.d_lens_queue_count = queue_pool.get_live_count_device_ptr<lens_queue_t>();
+            r.d_n_work_item_issued = state.progress.d_n_work_item_issued;;
+            r.d_pixel_id = ray_pool.get<pixel_id_t>();
+            r.d_random_device = ray_pool.get<random_device_t>();
+            r.d_active_pixel = state.progress.convergence_pool.get<active_pixel_t>();
+            r.d_n_active = state.progress.d_n_active;
+            return r;
         }
     };
 
@@ -86,8 +88,7 @@ namespace magik
         uint32_t threads_per_block = render_settings.wavefront_threads_per_block;
         uint32_t n_block = (state.paths.ray_pool.n_element_count + threads_per_block - 1) / threads_per_block;
 
-        kernel_assign_from_work_queue_t args;
-        args.create(state, render_settings);
+        kernel_assign_from_work_queue_t args = kernel_assign_from_work_queue_t::create(state, render_settings);
 
         kernel_assign_from_work_queue<<<n_block, threads_per_block, 0, user_stream>>>(args);
         check_cuda_errors(cudaGetLastError());
@@ -116,29 +117,32 @@ namespace magik
         uint32_t* d_n_batch;
         bool* d_needs_samples;
 
-        __host__ void create(wavefront_state_t& state, stage_t& stage, color_pipeline_descriptor_t& color_pipeline_descriptor)
+        __host__ static kernel_check_convergence_t create(wavefront_state_t& state, stage_t& stage, color_pipeline_descriptor_t& color_pipeline_descriptor)
         {
+            kernel_check_convergence_t r;
             auto& optical_system_settings = stage.optical_system_settings;
-            x_resolution = optical_system_settings.x_resolution;
-            y_resolution = optical_system_settings.y_resolution;
-            n_isi_bin = stage.color_settings.n_isi_bin;
+            r.x_resolution = optical_system_settings.x_resolution;
+            r.y_resolution = optical_system_settings.y_resolution;
+            r.n_isi_bin = stage.color_settings.n_isi_bin;
 
-            x_sample_min = stage.render_settings.x_sample_min;
-            x_sample_max = stage.render_settings.x_sample_max;
-            noise_threshold = stage.render_settings.noise_threshold;
-            noise_floor = stage.render_settings.noise_floor;
+            r.x_sample_min = stage.render_settings.x_sample_min;
+            r.x_sample_max = stage.render_settings.x_sample_max;
+            r.noise_threshold = stage.render_settings.noise_threshold;
+            r.noise_floor = stage.render_settings.noise_floor;
 
-            color_pipeline = color_pipeline_descriptor;
+            r.color_pipeline = color_pipeline_descriptor;
 
             auto& film_pool = state.film.pool;
             auto& adaptive_sampler_pool = state.progress.convergence_pool;
-            d_intrinsic_spectral_irradiance = film_pool.get<intrinsic_spectral_irradiance_t>();
-            d_x_sample = film_pool.get<x_sample_t>();
-            d_last_noise_test_scene_color = adaptive_sampler_pool.get<last_noise_test_scene_color_t>();
-            d_batch_mean_square_sum = adaptive_sampler_pool.get<batch_mean_square_sum_t>();
-            d_last_noise_test_x_sample = adaptive_sampler_pool.get<last_noise_test_x_sample_t>();
-            d_n_batch = adaptive_sampler_pool.get<n_batch_t>();
-            d_needs_samples = adaptive_sampler_pool.get<needs_samples_t>();
+            r.d_intrinsic_spectral_irradiance = film_pool.get<intrinsic_spectral_irradiance_t>();
+            r.d_x_sample = film_pool.get<x_sample_t>();
+            r.d_last_noise_test_scene_color = adaptive_sampler_pool.get<last_noise_test_scene_color_t>();
+            r.d_batch_mean_square_sum = adaptive_sampler_pool.get<batch_mean_square_sum_t>();
+            r.d_last_noise_test_x_sample = adaptive_sampler_pool.get<last_noise_test_x_sample_t>();
+            r.d_n_batch = adaptive_sampler_pool.get<n_batch_t>();
+            r.d_needs_samples = adaptive_sampler_pool.get<needs_samples_t>();
+
+            return r;
         }
     };
 
@@ -196,9 +200,9 @@ namespace magik
         dim3 threads_per_block = dim3(stage.render_settings.threads_per_block_x, stage.render_settings.threads_per_block_y, 1);
         dim3 n_block = magik::compute_n_blocks(stage.optical_system_settings.x_resolution, stage.optical_system_settings.y_resolution, stage.render_settings.threads_per_block_x, stage.render_settings.threads_per_block_y);
 
-        kernel_check_convergence_t args;
-        args.create(state, stage, color_pipeline_descriptor);
+        kernel_check_convergence_t args = kernel_check_convergence_t::create(state, stage, color_pipeline_descriptor);
 
         kernel_check_convergence<<<n_block, threads_per_block, 0, user_stream>>>(args);
+        check_cuda_errors(cudaGetLastError());
     }
 }

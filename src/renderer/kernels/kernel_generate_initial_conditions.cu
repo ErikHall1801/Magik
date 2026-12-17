@@ -34,36 +34,38 @@ namespace magik
         contravariant_seed_vectors_t seed_vector;
         vec3f local_proper_velocity;
 
-        __host__ void create(wavefront_state_t& state, stage_t& stage)
+        __host__ static kernel_generate_initial_conditions_args_t create(wavefront_state_t& state, stage_t& stage)
         {
+            kernel_generate_initial_conditions_args_t r;
             auto& ray_pool = state.paths.ray_pool;
             auto& queue_pool = state.paths.queue_pool;
 
-            d_initial_observer_spatial_direction = ray_pool.get<initial_observer_spatial_direction_t>();
-            d_initial_observer_spatial_position = ray_pool.get<initial_observer_spatial_position_t>();
-            d_current_four_position = ray_pool.get<current_four_position_t>();
-            d_current_four_momentum = ray_pool.get<current_four_momentum_t>();
-            d_next_four_position = ray_pool.get<next_four_position_t>();
-            d_next_four_momentum = ray_pool.get<next_four_momentum_t>();
-            d_initial_four_vector_contraction = ray_pool.get<initial_four_vector_contraction_t>();
-            d_packed_affine_parameters = ray_pool.get<packed_affine_parameters_t>();
-            d_n_geodesic_step = ray_pool.get<n_geodesic_step_t>();
-            d_n_reflected = ray_pool.get<n_reflected_t>();
-            d_spectral_radiace = ray_pool.get<spectral_radiance_t>();
+            r.d_initial_observer_spatial_direction = ray_pool.get<initial_observer_spatial_direction_t>();
+            r.d_initial_observer_spatial_position = ray_pool.get<initial_observer_spatial_position_t>();
+            r.d_current_four_position = ray_pool.get<current_four_position_t>();
+            r.d_current_four_momentum = ray_pool.get<current_four_momentum_t>();
+            r.d_next_four_position = ray_pool.get<next_four_position_t>();
+            r.d_next_four_momentum = ray_pool.get<next_four_momentum_t>();
+            r.d_initial_four_vector_contraction = ray_pool.get<initial_four_vector_contraction_t>();
+            r.d_packed_affine_parameters = ray_pool.get<packed_affine_parameters_t>();
+            r.d_n_geodesic_step = ray_pool.get<n_geodesic_step_t>();
+            r.d_n_reflected = ray_pool.get<n_reflected_t>();
+            r.d_spectral_radiace = ray_pool.get<spectral_radiance_t>();
 
-            d_initial_conditions_queue_id = queue_pool.get_id_device_ptr<initial_conditions_queue_t>();
-            d_initial_conditions_queue_count = queue_pool.get_live_count_device_ptr<initial_conditions_queue_t>();
-            d_advance_A_queue_id = queue_pool.get_id_device_ptr<advance_A_queue_t>();
-            d_advance_A_queue_count = queue_pool.get_live_count_device_ptr<advance_A_queue_t>();
+            r.d_initial_conditions_queue_id = queue_pool.get_id_device_ptr<initial_conditions_queue_t>();
+            r.d_initial_conditions_queue_count = queue_pool.get_live_count_device_ptr<initial_conditions_queue_t>();
+            r.d_advance_A_queue_id = queue_pool.get_id_device_ptr<advance_A_queue_t>();
+            r.d_advance_A_queue_count = queue_pool.get_live_count_device_ptr<advance_A_queue_t>();
 
             vec3f local_basis_x = stage.optical_system_settings.orientation * vec3f{1.0f, 0.0f, 0.0f};
             vec3f local_basis_y = stage.optical_system_settings.orientation * vec3f{0.0f, 1.0f, 0.0f};
             vec3f local_basis_z = stage.optical_system_settings.orientation * vec3f{0.0f, 0.0f, 1.0f};
-            seed_vector.X = { local_basis_x.x, local_basis_x.y, local_basis_x.z, 0.0f };
-            seed_vector.Y = { local_basis_y.x, local_basis_y.y, local_basis_y.z, 0.0f };
-            seed_vector.Z = { local_basis_z.x, local_basis_z.y, local_basis_z.z, 0.0f };
+            r.seed_vector.X = { local_basis_x.x, local_basis_x.y, local_basis_x.z, 0.0f };
+            r.seed_vector.Y = { local_basis_y.x, local_basis_y.y, local_basis_y.z, 0.0f };
+            r.seed_vector.Z = { local_basis_z.x, local_basis_z.y, local_basis_z.z, 0.0f };
 
-            local_proper_velocity = stage.relativity_settings.observer_local_proper_velocity;
+            r.local_proper_velocity = stage.relativity_settings.observer_local_proper_velocity;
+            return r;
         }
     };
 
@@ -97,11 +99,11 @@ namespace magik
 
     void launch_kernel_generate_initial_conditions_async(wavefront_state_t& state, stage_t& stage, cudaStream_t user_stream)
     {
+        auto& queue_pool = state.paths.queue_pool;
         uint32_t threads_per_block = stage.render_settings.wavefront_threads_per_block;
-        uint32_t n_block = (state.paths.queue_pool.ceiling + threads_per_block - 1) / threads_per_block;
+        uint32_t n_block = (queue_pool.ceiling + threads_per_block - 1) / threads_per_block;
 
-        kernel_generate_initial_conditions_args_t args;
-        args.create(state, stage);
+        kernel_generate_initial_conditions_args_t args = kernel_generate_initial_conditions_args_t::create(state, stage);
         bool time_reversed = true;
 
         bool successful = dispatch_list(supported_metrics{}, stage.relativity_settings.metric_type, [&](auto tag)
@@ -114,6 +116,6 @@ namespace magik
 
         MAGIK_ASSERT(successful, "Kernel launch failure");
 
-        state.paths.queue_pool.zero_count_async<initial_conditions_queue_t>(user_stream);
+        queue_pool.zero_count_async<initial_conditions_queue_t>(user_stream);
     }
 }

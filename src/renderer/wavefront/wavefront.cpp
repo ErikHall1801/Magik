@@ -12,6 +12,13 @@
 
 namespace magik
 {
+    static void initialize_paths_from_work_queue(wavefront_state_t &state, stage_t &stage, color_pipeline_descriptor_t& color_pipeline, cudaStream_t &user_stream)
+    {
+        launch_kernel_assign_from_work_queue_async(state,  stage.render_settings, user_stream);
+        launch_kernel_generate_thin_lens_ray_async(state, stage, color_pipeline, user_stream);
+        launch_kernel_generate_initial_conditions_async(state, stage, user_stream);
+    }
+
     static void allocate_wavefront_state_async(wavefront_state_t& state, uint32_t ray_pool_capacity, uint32_t x_resolution, uint32_t y_resolution, uint32_t n_isi_bin, cudaStream_t user_stream)
     {
         auto& film_pool = state.film.pool;
@@ -56,7 +63,7 @@ namespace magik
         launch_kernel_compute_pixel_morton_value(progress.convergence_pool.get<pixel_order_t>(), x_resolution, y_resolution, 16, user_stream);
     }
 
-    static void reset_wavefront_state_async(wavefront_state_t& state, uint32_t wavefront_threads_per_block, cudaStream_t user_stream)
+    static void reset_wavefront_state_async(wavefront_state_t& state, stage_t &stage, color_pipeline_descriptor_t& color_pipeline, cudaStream_t user_stream)
     {
         auto& progress = state.progress;
         progress.n_iteration = 0;
@@ -90,14 +97,18 @@ namespace magik
         check_cuda_errors(cudaMemsetAsync(state.progress.d_n_work_item_issued, 0x0, sizeof(unsigned long long), user_stream));
 
         launch_active_pixel_compaction_async(state.memory.d_cub_scratch, state.memory.total_size_cub_scratch_max, convergence_pool.get<needs_samples_t>(), progress.convergence_pool.get<pixel_order_t>(), convergence_pool.get<active_pixel_t>(), state.progress.d_n_active, n_pixel, user_stream);
-        launch_kernel_generate_work_queue_async(state, wavefront_threads_per_block, user_stream);
+        launch_kernel_generate_work_queue_async(state, stage.render_settings.wavefront_threads_per_block, user_stream);
+
+        initialize_paths_from_work_queue(state, stage, color_pipeline, user_stream);
     }
 
-    static void realloc_wavefront_state(wavefront_state_t& state, uint32_t ray_pool_capacity, uint32_t x_resolution, uint32_t y_resolution, uint32_t n_isi_bin, uint32_t wavefront_threads_per_block, cudaStream_t user_stream)
+    static void realloc_wavefront_state(wavefront_state_t& state, stage_t &stage, color_pipeline_descriptor_t& color_pipeline, cudaStream_t user_stream)
     {
+        auto& optical_system = stage.optical_system_settings;
+        auto& active_settings = stage.render_settings;
         release_wavefront_state(state, user_stream);
-        allocate_wavefront_state_async(state, ray_pool_capacity, x_resolution, y_resolution, n_isi_bin, user_stream);
-        reset_wavefront_state_async(state, wavefront_threads_per_block, user_stream);
+        allocate_wavefront_state_async(state, active_settings.ray_pool_capacity, optical_system.x_resolution, optical_system.y_resolution, color_pipeline.n_spectral_bin, user_stream);
+        reset_wavefront_state_async(state, stage, color_pipeline, user_stream);
     }
 
     void update_wavefront_state(update_wavefront_state_t args)
@@ -111,13 +122,13 @@ namespace magik
 
             case MAGIK_WAVEFRONT_UPDATE_POLICY_RESET:
             {
-                reset_wavefront_state_async(args.state, args.target_wavefront_threads_per_block, args.user_stream);
+                reset_wavefront_state_async(args.state, args.stage, args.color_pipeline, args.user_stream);
                 break;
             }
 
             case MAGIK_WAVEFRONT_UPDATE_POLICY_REALLOC:
             {
-                realloc_wavefront_state(args.state, args.target_ray_pool_capacity, args.target_x_resolution, args.target_y_resolution, args.target_n_isi_bin, args.target_wavefront_threads_per_block, args.user_stream);
+                realloc_wavefront_state(args.state, args.stage, args.color_pipeline, args.user_stream);
                 break;
             }
         }
@@ -140,15 +151,13 @@ namespace magik
 
     static void advance_paths(wavefront_state_t &state, stage_t &stage, color_pipeline_descriptor_t &color_pipeline, cudaStream_t &user_stream)
     {
-        auto& active_settings = stage.render_settings;
-
         for(uint32_t n = 0; n < 8; n++)
         {
             launch_kernel_advance_geodesic_async(state, stage, user_stream);
             launch_kernel_intersect_async(state, stage, user_stream);
             launch_kernel_bxdf_async(state, stage, user_stream);
             launch_kernel_redistribute_radiance_async(state, stage, user_stream);
-            launch_kernel_enforce_ray_limits_async(state, active_settings, user_stream);
+            launch_kernel_enforce_ray_limits_async(state, stage.render_settings, user_stream);
 
             state.paths.queue_pool.swap_queues<advance_A_queue_t, advance_B_queue_t>();
             state.progress.n_iteration++;
@@ -229,17 +238,18 @@ namespace magik
 
         if(is_work_complete(state)){return;}
 
-        advance_paths(state, stage, color_pipeline, user_stream);
+        if(state.paths.queue_pool.ceiling == 0) return;
+        {
+            advance_paths(state, stage, color_pipeline, user_stream);
+        }
+
         check_pixel_convergence(state, stage, color_pipeline, user_stream);
         fetch_queue_counts_sync_point(state, stage, user_stream);
         refill_or_complete(state, stage, user_stream);
 
         if(state.paths.snapshot_count_work > 0)
         {
-            auto& active_settings = stage.render_settings;
-            launch_kernel_assign_from_work_queue_async(state, active_settings, user_stream);
-            launch_kernel_generate_thin_lens_ray_async(state, stage, color_pipeline, user_stream);
-            launch_kernel_generate_initial_conditions_async(state, stage, user_stream);
+            initialize_paths_from_work_queue(state, stage, color_pipeline, user_stream);
         }
     }
 }

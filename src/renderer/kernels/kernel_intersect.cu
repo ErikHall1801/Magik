@@ -31,28 +31,30 @@ namespace magik
         float celestial_sphere_radius;
         vec3f observer_origin;
 
-        __host__ void create(wavefront_state_t& wavefront_state, stage_t& stage)
+        __host__ static kernel_intersect_args_t create(wavefront_state_t& wavefront_state, stage_t& stage)
         {
+            kernel_intersect_args_t r;
             auto& ray_pool = wavefront_state.paths.ray_pool;
             auto& queue_pool = wavefront_state.paths.queue_pool;
 
-            d_current_four_position = ray_pool.get<current_four_position_t>();
-            d_next_four_position = ray_pool.get<next_four_position_t>();
-            d_hit_matter_slot = ray_pool.get<hit_matter_slot_t>();
-            d_hit_normal = ray_pool.get<hit_normal_t>();
-            d_intersect_queue_count = queue_pool.get_live_count_device_ptr<intersect_queue_t>();
-            d_intersect_queue_id = queue_pool.get_id_device_ptr<intersect_queue_t>();
-            d_advance_queue_A_count = queue_pool.get_live_count_device_ptr<advance_A_queue_t>();
-            d_advance_queue_A_id = queue_pool.get_id_device_ptr<advance_A_queue_t>();
-            d_bxdf_queue_count = queue_pool.get_live_count_device_ptr<bxdf_queue_t>();
-            d_bxdf_queue_id = queue_pool.get_id_device_ptr<bxdf_queue_t>();
+            r.d_current_four_position = ray_pool.get<current_four_position_t>();
+            r.d_next_four_position = ray_pool.get<next_four_position_t>();
+            r.d_hit_matter_slot = ray_pool.get<hit_matter_slot_t>();
+            r.d_hit_normal = ray_pool.get<hit_normal_t>();
+            r.d_intersect_queue_count = queue_pool.get_live_count_device_ptr<intersect_queue_t>();
+            r.d_intersect_queue_id = queue_pool.get_id_device_ptr<intersect_queue_t>();
+            r.d_advance_queue_A_count = queue_pool.get_live_count_device_ptr<advance_A_queue_t>();
+            r.d_advance_queue_A_id = queue_pool.get_id_device_ptr<advance_A_queue_t>();
+            r.d_bxdf_queue_count = queue_pool.get_live_count_device_ptr<bxdf_queue_t>();
+            r.d_bxdf_queue_id = queue_pool.get_id_device_ptr<bxdf_queue_t>();
 
-            box_min = stage.box_min;
-            box_max = stage.box_max;
-            light_min = stage.light_min;
-            light_max = stage.light_max;
-            celestial_sphere_radius = stage.relativity_settings.celestial_sphere_radius;
-            observer_origin = stage.optical_system_settings.position;
+            r.box_min = stage.box_min;
+            r.box_max = stage.box_max;
+            r.light_min = stage.light_min;
+            r.light_max = stage.light_max;
+            r.celestial_sphere_radius = stage.relativity_settings.celestial_sphere_radius;
+            r.observer_origin = stage.optical_system_settings.position;
+            return r;
         }
     };
 
@@ -146,8 +148,7 @@ namespace magik
         uint32_t threads_per_block = stage.render_settings.wavefront_threads_per_block;
         uint32_t n_block = (state.paths.queue_pool.ceiling + threads_per_block - 1) / threads_per_block;
 
-        kernel_intersect_args_t args;
-        args.create(state, stage);
+        kernel_intersect_args_t args = kernel_intersect_args_t::create(state, stage);
         bool time_reversed = true;
 
         bool successful = dispatch_list(supported_metrics{}, stage.relativity_settings.metric_type, [&](auto tag)

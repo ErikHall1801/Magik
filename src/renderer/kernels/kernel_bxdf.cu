@@ -38,32 +38,35 @@ namespace magik
         float* d_throughput = nullptr;
         vec2f* d_packed_affine_parameters = nullptr;
 
-        __host__ void create(wavefront_state_t& state)
+        __host__ static kernel_bxdf_args_t create(wavefront_state_t& state)
         {
+            kernel_bxdf_args_t r;
             auto& ray_pool = state.paths.ray_pool;
             auto& queue_pool = state.paths.queue_pool; 
 
-            d_bxdf_queue_id = queue_pool.get_id_device_ptr<bxdf_queue_t>();
-            d_bxdf_queue_count = queue_pool.get_live_count_device_ptr<bxdf_queue_t>();
-            d_redistribute_queue_id = queue_pool.get_id_device_ptr<redistribute_queue_t>();
-            d_redistribute_queue_count = queue_pool.get_live_count_device_ptr<redistribute_queue_t>();
-            d_advance_A_queue_id = queue_pool.get_id_device_ptr<advance_A_queue_t>();
-            d_advance_A_queue_count = queue_pool.get_live_count_device_ptr<advance_A_queue_t>();
-            d_hit_matter_slot = ray_pool.get<hit_matter_slot_t>();
-            d_hit_normal = ray_pool.get<hit_normal_t>();
-            d_sensor_wavelength_nm = ray_pool.get<sensor_wavelength_nm_t>();
-            d_random_device = ray_pool.get<random_device_t>();
-            d_n_reflected = ray_pool.get<n_reflected_t>();
-            d_spectral_radiance = ray_pool.get<spectral_radiance_t>();
-            d_current_four_position = ray_pool.get<current_four_position_t>();
-            d_current_four_momentum = ray_pool.get<current_four_momentum_t>();
-            d_next_four_position = ray_pool.get<next_four_position_t>();
-            d_next_four_momentum = ray_pool.get<next_four_momentum_t>();
-            d_momentum_derivative_start = ray_pool.get<momentum_derivative_start_t>();
-            d_momentum_derivative_end = ray_pool.get<momentum_derivative_end_t>();
-            d_initial_four_vector_contraction = ray_pool.get<initial_four_vector_contraction_t>();
-            d_throughput = ray_pool.get<throughput_t>();
-            d_packed_affine_parameters = ray_pool.get<packed_affine_parameters_t>();
+            r.d_bxdf_queue_id = queue_pool.get_id_device_ptr<bxdf_queue_t>();
+            r.d_bxdf_queue_count = queue_pool.get_live_count_device_ptr<bxdf_queue_t>();
+            r.d_redistribute_queue_id = queue_pool.get_id_device_ptr<redistribute_queue_t>();
+            r.d_redistribute_queue_count = queue_pool.get_live_count_device_ptr<redistribute_queue_t>();
+            r.d_advance_A_queue_id = queue_pool.get_id_device_ptr<advance_A_queue_t>();
+            r.d_advance_A_queue_count = queue_pool.get_live_count_device_ptr<advance_A_queue_t>();
+            r.d_hit_matter_slot = ray_pool.get<hit_matter_slot_t>();
+            r.d_hit_normal = ray_pool.get<hit_normal_t>();
+            r.d_sensor_wavelength_nm = ray_pool.get<sensor_wavelength_nm_t>();
+            r.d_random_device = ray_pool.get<random_device_t>();
+            r.d_n_reflected = ray_pool.get<n_reflected_t>();
+            r.d_spectral_radiance = ray_pool.get<spectral_radiance_t>();
+            r.d_current_four_position = ray_pool.get<current_four_position_t>();
+            r.d_current_four_momentum = ray_pool.get<current_four_momentum_t>();
+            r.d_next_four_position = ray_pool.get<next_four_position_t>();
+            r.d_next_four_momentum = ray_pool.get<next_four_momentum_t>();
+            r.d_momentum_derivative_start = ray_pool.get<momentum_derivative_start_t>();
+            r.d_momentum_derivative_end = ray_pool.get<momentum_derivative_end_t>();
+            r.d_initial_four_vector_contraction = ray_pool.get<initial_four_vector_contraction_t>();
+            r.d_throughput = ray_pool.get<throughput_t>();
+            r.d_packed_affine_parameters = ray_pool.get<packed_affine_parameters_t>();
+
+            return r;
         }
     };
 
@@ -115,11 +118,11 @@ namespace magik
 
     void launch_kernel_bxdf_async(wavefront_state_t& state, stage_t& stage, cudaStream_t user_stream)
     {
+        auto& queue_pool = state.paths.queue_pool;
         uint32_t threads_per_block = stage.render_settings.wavefront_threads_per_block;
-        uint32_t n_block = (state.paths.queue_pool.ceiling + threads_per_block - 1) / threads_per_block;
+        uint32_t n_block = (queue_pool.ceiling + threads_per_block - 1) / threads_per_block;
 
-        kernel_bxdf_args_t args;
-        args.create(state);
+        kernel_bxdf_args_t args = kernel_bxdf_args_t::create(state);
         bool time_reversed = true;
 
         bool successful = dispatch_list(supported_metrics{}, stage.relativity_settings.metric_type, [&](auto tag)
@@ -132,6 +135,6 @@ namespace magik
 
         MAGIK_ASSERT(successful, "Kernel launch failure");
 
-        state.paths.queue_pool.zero_count_async<bxdf_queue_t>(user_stream);
+        queue_pool.zero_count_async<bxdf_queue_t>(user_stream);
     }
 }

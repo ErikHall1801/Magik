@@ -184,12 +184,9 @@ namespace magik
                 {
                     .update_policy = manager->pending.wavefront,
                     .state = manager->wavefront_state,
-                    .user_stream = static_cast<cudaStream_t>(manager->cuda_stream),
-                    .target_ray_pool_capacity = manager->stage.render_settings.ray_pool_capacity,
-                    .target_x_resolution = manager->stage.optical_system_settings.x_resolution,
-                    .target_y_resolution = manager->stage.optical_system_settings.y_resolution,
-                    .target_n_isi_bin = manager->stage.color_settings.n_isi_bin,
-                    .target_wavefront_threads_per_block = manager->stage.render_settings.wavefront_threads_per_block,
+                    .stage = manager->stage,
+                    .color_pipeline = manager->color_pipeline_descriptor,
+                    .user_stream = static_cast<cudaStream_t>(manager->cuda_stream)
                 },
                 .color_pipeline
                 {
@@ -204,8 +201,8 @@ namespace magik
     static MAGIK_HOST void apply_update_policy(apply_update_policy_t args)
     {
         update_render_framebuffer(args.framebuffer);
-        update_wavefront_state(args.wavefront);
         update_color_pipeline(args.color_pipeline);
+        update_wavefront_state(args.wavefront);
     }
 
     struct set_activity_t

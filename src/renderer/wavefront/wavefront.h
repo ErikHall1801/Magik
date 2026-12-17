@@ -100,13 +100,10 @@ namespace magik
         e_magik_wavefront_state_update_policy_types& update_policy; 
 
         wavefront_state_t& state;
-        cudaStream_t user_stream;
+        stage_t &stage;
+        color_pipeline_descriptor_t& color_pipeline;
 
-        uint32_t target_ray_pool_capacity;
-        uint32_t target_x_resolution;
-        uint32_t target_y_resolution;
-        uint32_t target_n_isi_bin;
-        uint32_t target_wavefront_threads_per_block;
+        cudaStream_t user_stream;
     };
 
     void update_wavefront_state(update_wavefront_state_t args);
