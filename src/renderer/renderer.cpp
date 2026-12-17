@@ -382,7 +382,7 @@ namespace magik
                 manager->performance_statistics.total_borrow_registry_device = sum_memory_usage_by_type<MAGIK_CQS_MEMORY_CUDA_DEVICE>(manager->cqs_streams.borrow_registry);
                 manager->performance_statistics.total_borrow_registry_pinned = sum_memory_usage_by_type<MAGIK_CQS_MEMORY_CUDA_HOST_PINNED>(manager->cqs_streams.borrow_registry);
                 manager->performance_statistics.total_borrow_registry_unified = sum_memory_usage_by_type<MAGIK_CQS_MEMORY_CUDA_UNIFIED>(manager->cqs_streams.borrow_registry);
-                
+
                 manager->performance_statistics.total_wavefront_ray_pool = manager->wavefront_state.memory.total_size_ray_pool;
                 manager->performance_statistics.total_wavefront_film_pool = manager->wavefront_state.memory.total_size_film_pool;
                 manager->performance_statistics.total_wavefront_queue_pool = manager->wavefront_state.memory.total_size_queue_pool;

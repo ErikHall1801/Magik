@@ -68,19 +68,19 @@ namespace magik
 
         y1 = metric<T>::solve_step(y0, metric_parameters, &h_step, &h_taken);
 
-        args.d_current_four_position[ray_id] = y0.four_position;
-        args.d_current_four_momentum[ray_id] = y0.four_momentum;
-        args.d_next_four_position[ray_id] = y1.four_position;
-        args.d_next_four_momentum[ray_id] = y1.four_momentum;
+        args.d_current_four_position[ray_id] = y1.four_position;
+        args.d_current_four_momentum[ray_id] = y1.four_momentum;
+        // args.d_next_four_position[ray_id] = y1.four_position;
+        // args.d_next_four_momentum[ray_id] = y1.four_momentum;
         args.d_affine_parameter[ray_id] += h_taken;
         args.d_delta_affine_parameter[ray_id] = h_step;
 
-        geodesic_step_values_t ys;
-        ys = metric<T>::geodesic_rhs(y0, metric_parameters);
-        args.d_momentum_derivative_start[ray_id] = ys.four_momentum;
+        // geodesic_step_values_t ys;
+        // ys = metric<T>::geodesic_rhs(y0, metric_parameters);
+        // args.d_momentum_derivative_start[ray_id] = ys.four_momentum;
 
-        ys = metric<T>::geodesic_rhs(y1, metric_parameters);
-        args.d_momentum_derivative_end[ray_id] = ys.four_momentum;
+        // ys = metric<T>::geodesic_rhs(y1, metric_parameters);
+        // args.d_momentum_derivative_end[ray_id] = ys.four_momentum;
 
         args.d_n_geodesic_step[ray_id]++;
 
@@ -106,6 +106,9 @@ namespace magik
             constexpr auto T = decltype(tag)::value;
             kernel_advance_geodesic<T><<<n_block, threads_per_block, 0, user_stream>>>(metric<T>::make_params(stage.relativity_settings, time_reversed), args);
         });
+
+        state.paths.ray_pool.swap_members<current_four_position_t, next_four_position_t>();
+        state.paths.ray_pool.swap_members<current_four_momentum_t, next_four_momentum_t>();
 
         check_cuda_errors(cudaGetLastError());
 

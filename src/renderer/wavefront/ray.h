@@ -137,7 +137,7 @@ namespace magik
         template<typename Q> void swap_id_with_sort_buffer()
         {
             std::swap(static_cast<Q&>(*this).d_id, d_sort_id);
-        } 
+        }
     };
 
     // Info
@@ -244,5 +244,11 @@ namespace magik
             size_t memeber_size = n_element * sizeof(typename R::type) * (size_t)R::n_dimension;
             check_cuda_errors(cudaMemsetAsync(get<R>(), value, memeber_size, user_stream));
         }
+
+        template<typename A, typename B> void swap_members()
+        {
+            static_assert(std::is_same_v<typename A::type, typename B::type>);
+            std::swap(static_cast<pool_member_t<A>&>(*this).ptr, static_cast<pool_member_t<B>&>(*this).ptr);
+        } 
     };
 }
