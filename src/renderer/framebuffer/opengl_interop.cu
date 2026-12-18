@@ -37,8 +37,20 @@ namespace magik
         if(!cuda_resource || gl_buffer_id == 0) return MAGIK_RESULT_INVALID_POINTER;
         if(!g_opengl_loaded) return MAGIK_RESULT_GL_FUNCTIONS_NOT_LOADED;
 
+        unsigned int n_gl_device = 0;
+        int gl_device = 0;
+        if(cudaGLGetDevices(&n_gl_device, &gl_device, 1, cudaGLDeviceListAll) != cudaSuccess || n_gl_device == 0) {return MAGIK_RESULT_CUDA_GL_NO_DEVICE;}
+
+        int previous_device = 0;
+        cudaGetDevice(&previous_device);
+        cudaSetDevice(gl_device);
+
         cudaGraphicsResource_t res = nullptr;
-        check_cuda_errors(cudaGraphicsGLRegisterBuffer(&res, gl_buffer_id, cudaGraphicsRegisterFlagsWriteDiscard));
+        auto result = cudaGraphicsGLRegisterBuffer(&res, gl_buffer_id, cudaGraphicsRegisterFlagsWriteDiscard);
+        
+        cudaSetDevice(previous_device);
+
+        if(result != cudaError_t::cudaSuccess) return MAGIK_RESULT_CUDA_GL_BUFFER_REGISTRATION_FAILED;
         *cuda_resource = res;
         return MAGIK_RESULT_SUCCESS;
     }
@@ -46,7 +58,8 @@ namespace magik
     e_magik_result_types gl_unregister_buffer(void** cuda_resource)
     {
         if(!cuda_resource || !*cuda_resource) return MAGIK_RESULT_INVALID_POINTER;
-        check_cuda_errors(cudaGraphicsUnregisterResource(static_cast<cudaGraphicsResource_t>(*cuda_resource)));
+        auto result = cudaGraphicsUnregisterResource(static_cast<cudaGraphicsResource_t>(*cuda_resource));
+        if(result != cudaError_t::cudaSuccess) return MAGIK_RESULT_CUDA_GL_BUFFER_UNREGISTRATION_FAILED;
         *cuda_resource = nullptr;
         return MAGIK_RESULT_SUCCESS;
     }
@@ -57,21 +70,61 @@ namespace magik
 
         if(!g_opengl_loaded) return MAGIK_RESULT_GL_FUNCTIONS_NOT_LOADED;
 
+        cudaPointerAttributes attr;
+        if(cudaPointerGetAttributes(&attr, d_ptr) != cudaSuccess) return MAGIK_RESULT_INVALID_POINTER;
+        if(attr.type != cudaMemoryTypeDevice && attr.type != cudaMemoryTypeManaged) return MAGIK_RESULT_INVALID_POINTER;
+
+        int previous_device = 0;
+        cudaGetDevice(&previous_device);
+        cudaSetDevice(attr.device);
+
         cudaGraphicsResource_t cuda_res = static_cast<cudaGraphicsResource_t>(cuda_resource);
-        check_cuda_errors(cudaGraphicsMapResources(1, &cuda_res, 0));
+        auto result = cudaGraphicsMapResources(1, &cuda_res, 0);
+        if(result != cudaError_t::cudaSuccess) 
+        {
+            cudaSetDevice(previous_device);
+            return MAGIK_RESULT_CUDA_GL_RESOURCE_MAP_FAILED;
+        }
 
         void* d_resource_ptr = nullptr;
         size_t size_of_resource = 0;
-        check_cuda_errors(cudaGraphicsResourceGetMappedPointer(&d_resource_ptr, &size_of_resource, cuda_res));
+        result = cudaGraphicsResourceGetMappedPointer(&d_resource_ptr, &size_of_resource, cuda_res);
+        if(result != cudaError_t::cudaSuccess)
+        {
+            cudaSetDevice(previous_device);
+            cudaGraphicsUnmapResources(1, &cuda_res, 0);
+            return MAGIK_RESULT_CUDA_GL_GET_MAPPED_POINTER_FAILED;
+        }
 
         if(size_of_buffer > size_of_resource) 
         {
-            check_cuda_errors(cudaGraphicsUnmapResources(1, &cuda_res, 0));
+            result = cudaGraphicsUnmapResources(1, &cuda_res, 0);
+            if(result != cudaError_t::cudaSuccess) 
+            {
+                cudaSetDevice(previous_device);
+                return MAGIK_RESULT_CUDA_GL_UNMAP_RESOURCES_FAILED;
+            }
+
+            cudaSetDevice(previous_device);
             return MAGIK_RESULT_GL_BUFFER_SIZE_MISMATCH;
         }
 
-        check_cuda_errors(cudaMemcpy(d_resource_ptr, d_ptr, size_of_buffer, cudaMemcpyDeviceToDevice));
-        check_cuda_errors(cudaGraphicsUnmapResources(1, &cuda_res, 0));
+        result = cudaMemcpy(d_resource_ptr, d_ptr, size_of_buffer, cudaMemcpyDeviceToDevice);
+        if(result != cudaError_t::cudaSuccess)
+        {
+            cudaGraphicsUnmapResources(1, &cuda_res, 0);
+            cudaSetDevice(previous_device);
+            return MAGIK_RESULT_CUDA_GL_MEMCPY_FAILED;
+        }
+        
+        result = cudaGraphicsUnmapResources(1, &cuda_res, 0);
+        if(result != cudaError_t::cudaSuccess)
+        {
+            cudaSetDevice(previous_device);
+            return MAGIK_RESULT_CUDA_GL_UNMAP_RESOURCES_FAILED;
+        }
+
+        cudaSetDevice(previous_device);
 
         return MAGIK_RESULT_SUCCESS;
     }
