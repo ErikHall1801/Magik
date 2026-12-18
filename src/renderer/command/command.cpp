@@ -168,9 +168,33 @@ namespace magik
         // ##############################################
         // ### 3000 - 3999 Render framebuffers & AOVs ###
         // ##############################################
-        command<MAGIK_COMMAND_SUBMIT_RENDER_FRAMEBUFFER, MAGIK_OBSERVING>
+        command<MAGIK_COMMAND_ADD_AOV, MAGIK_MUTATING>
         (
-            [](command_context_t ctx, const magik_command_submit_render_framebuffer_t& cmd)
+            [](command_context_t ctx, const magik_command_add_aov_t& cmd)
+            {
+                std::string aov_name(cmd.name, cmd.length_of_name);
+                if(ctx.render_framebuffer.aov_collection.find(aov_name) != ctx.render_framebuffer.aov_collection.end()){warning(ctx, cmd.header, MAGIK_RESULT_AOV_NAME_COLLISION); return;}
+                magik::render_framebuffer_base_t fb;
+                fb.channels = cmd.channels;
+                ctx.render_framebuffer.aov_collection.emplace(aov_name, fb);
+                raise_update_policy(ctx.render_framebuffer_update_policy, MAGIK_FRAMEBUFFER_UPDATE_POLICY_REALLOC_RENDERBUFFER);
+            }
+        ),
+
+        command<MAGIK_COMMAND_REMOVE_AOV, MAGIK_MUTATING>
+        (
+            [](command_context_t ctx, const magik_command_remove_aov_t& cmd)
+            {
+                std::string aov_name(cmd.name, cmd.length_of_name);
+                if(ctx.render_framebuffer.aov_collection.find(aov_name) == ctx.render_framebuffer.aov_collection.end()){warning(ctx, cmd.header, MAGIK_RESULT_UNKNOWN_AOV_NAME); return;}
+                ctx.render_framebuffer.aov_collection.erase(aov_name);
+                raise_update_policy(ctx.render_framebuffer_update_policy, MAGIK_FRAMEBUFFER_UPDATE_POLICY_REALLOC_RENDERBUFFER);
+            }
+        ),
+
+        command<MAGIK_COMMAND_SUBMIT_AOV, MAGIK_OBSERVING>
+        (
+            [](command_context_t ctx, const magik_command_submit_aov_t& cmd)
             {
                 uint64_t session_handle = cmd.session_handle;
                 auto& borrow_registry = ctx.cqs_streams.borrow_registry;
@@ -237,35 +261,11 @@ namespace magik
             }
         ),
 
-        command<MAGIK_COMMAND_CLEAR_RENDER_BUFFER, MAGIK_MUTATING>
+        command<MAGIK_COMMAND_CLEAR_INTRINSIC_SPECTRAL_IRRADIANCE_FRAMEBUFFER, MAGIK_MUTATING>
         (
-            [](command_context_t ctx, const magik_command_clear_render_buffer_t& cmd)
+            [](command_context_t ctx, const magik_command_clear_intrinsic_spectral_irradiance_framebuffer_t& cmd)
             {
                 raise_update_policy(ctx.wavefront_update_policy, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
-            }
-        ),
-
-        command<MAGIK_COMMAND_ADD_AOV, MAGIK_MUTATING>
-        (
-            [](command_context_t ctx, const magik_command_add_aov_t& cmd)
-            {
-                std::string aov_name(cmd.name, cmd.length_of_name);
-                if(ctx.render_framebuffer.aov_collection.find(aov_name) != ctx.render_framebuffer.aov_collection.end()){warning(ctx, cmd.header, MAGIK_RESULT_AOV_NAME_COLLISION); return;}
-                magik::render_framebuffer_base_t fb;
-                fb.channels = cmd.channels;
-                ctx.render_framebuffer.aov_collection.emplace(aov_name, fb);
-                raise_update_policy(ctx.render_framebuffer_update_policy, MAGIK_FRAMEBUFFER_UPDATE_POLICY_REALLOC_RENDERBUFFER);
-            }
-        ),
-
-        command<MAGIK_COMMAND_REMOVE_AOV, MAGIK_MUTATING>
-        (
-            [](command_context_t ctx, const magik_command_remove_aov_t& cmd)
-            {
-                std::string aov_name(cmd.name, cmd.length_of_name);
-                if(ctx.render_framebuffer.aov_collection.find(aov_name) == ctx.render_framebuffer.aov_collection.end()){warning(ctx, cmd.header, MAGIK_RESULT_UNKNOWN_AOV_NAME); return;}
-                ctx.render_framebuffer.aov_collection.erase(aov_name);
-                raise_update_policy(ctx.render_framebuffer_update_policy, MAGIK_FRAMEBUFFER_UPDATE_POLICY_REALLOC_RENDERBUFFER);
             }
         ),
 

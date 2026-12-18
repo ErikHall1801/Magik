@@ -197,8 +197,8 @@ namespace magik
 
     using supported_metrics = value_list
     <
-        e_magik_spacetime_metric_types::MINKOWSKI,
-        e_magik_spacetime_metric_types::SCHWARZSCHILD,
-        e_magik_spacetime_metric_types::KERR
+        e_magik_spacetime_metric_types::MAGIK_METRIC_MINKOWSKI,
+        e_magik_spacetime_metric_types::MAGIK_METRIC_SCHWARZSCHILD,
+        e_magik_spacetime_metric_types::MAGIK_METRIC_KERR
     >;
 }

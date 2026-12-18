@@ -30,7 +30,7 @@ namespace magik
         float squared_norm;
         vec3f local_proper_velocity;
 
-        if(initial_conditions.test_particle_type == MASSIVE)
+        if(initial_conditions.test_particle_type == MAGIK_PARTICLE_MASSIVE)
         {
             squared_norm = -1.0f;
             local_proper_velocity = vec3f{initial_conditions.local_proper_velocity_x, initial_conditions.local_proper_velocity_y, initial_conditions.local_proper_velocity_z};

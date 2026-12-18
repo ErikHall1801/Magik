@@ -318,15 +318,15 @@ MAGIK_API e_magik_result_types magik_gl_map_cuda_resource(void* cuda_resource, c
 
 typedef enum e_magik_spacetime_metric_types
 {
-    MINKOWSKI = 0, // Flat spacetime
-    SCHWARZSCHILD = 1, // A static non charged non rotating black hole
-    KERR = 2 // A static rotating non charged black hole 
+    MAGIK_METRIC_MINKOWSKI = 0, // Flat spacetime
+    MAGIK_METRIC_SCHWARZSCHILD = 1, // A static non charged non rotating black hole
+    MAGIK_METRIC_KERR = 2 // A static rotating non charged black hole 
 } e_magik_spacetime_metric_types;
 
 typedef enum e_magik_test_particle_types
 {
-    MASSIVE = 0,
-    MASSLESS = 1
+    MAGIK_PARTICLE_MASSIVE = 0,
+    MAGIK_PARTICLE_MASSLESS = 1
 } e_magik_test_particle_types;
 
 typedef struct magik_trace_geodesic_metric_parameters_t
@@ -466,6 +466,16 @@ typedef enum e_magik_cqs_command_types
     // ### 3000 - 3999 Render framebuffers & AOVs ###
     // ##############################################
     /**
+    * @brief Add new AOV
+    */
+    MAGIK_COMMAND_ADD_AOV = 3000,
+
+    /**
+    * @brief Delete AOV
+    */
+    MAGIK_COMMAND_REMOVE_AOV = 3001,
+
+    /**
     * @brief Requests the current renderbuffer to be send to the DCC over the CQS event stream. The struct associated with this command contains 
     * a "session handle" field. This member is the key into Magik's interal borrow registry and allows it to reuse memory. If the field is set
     * to 0 Magik will treat this as a new request and allocate memory for the buffer. If it is none zero Magik will attempt to find to reuse
@@ -477,22 +487,12 @@ typedef enum e_magik_cqs_command_types
     * returned to Magik ! 
     * The DCC can create a swapchain using the CQS by resubmitting this command, with the same handle, over and over again. 
     */
-    MAGIK_COMMAND_SUBMIT_RENDER_FRAMEBUFFER = 3000,
+    MAGIK_COMMAND_SUBMIT_AOV = 3002,
 
     /**
     * @brief Force clears the render buffer
     */
-    MAGIK_COMMAND_CLEAR_RENDER_BUFFER = 3001, 
-
-    /**
-    * @brief Add new AOV
-    */
-    MAGIK_COMMAND_ADD_AOV = 3002,
-
-    /**
-    * @brief Delete AOV
-    */
-    MAGIK_COMMAND_REMOVE_AOV = 3003,
+    MAGIK_COMMAND_CLEAR_INTRINSIC_SPECTRAL_IRRADIANCE_FRAMEBUFFER = 3003, 
 
 
 
@@ -751,19 +751,6 @@ typedef struct MAGIK_ALIGN8 magik_command_submit_performance_statistics_t
 // ##############################################
 // ### 3000 - 3999 Render framebuffers & AOVs ###
 // ##############################################
-typedef struct MAGIK_ALIGN8 magik_command_submit_render_framebuffer_t
-{
-    magik_command_header_t header;
-    uint64_t session_handle; 
-    e_magik_cqs_memory_types memory_type;
-    char name[100];
-} magik_command_submit_render_framebuffer_t;
-
-typedef struct MAGIK_ALIGN8 magik_command_clear_render_buffer_t
-{
-    magik_command_header_t header;
-} magik_command_clear_render_buffer_t;
-
 typedef struct MAGIK_ALIGN8 magik_command_add_aov_t
 {
     magik_command_header_t header;
@@ -778,6 +765,20 @@ typedef struct MAGIK_ALIGN8 magik_command_remove_aov_t
     uint32_t length_of_name;
     char name[200];
 } magik_command_remove_aov_t;
+
+typedef struct MAGIK_ALIGN8 magik_command_submit_aov_t
+{
+    magik_command_header_t header;
+    uint64_t session_handle; 
+    e_magik_cqs_memory_types memory_type;
+    uint32_t length_of_name;
+    char name[100];
+} magik_command_submit_aov_t;
+
+typedef struct MAGIK_ALIGN8 magik_command_clear_intrinsic_spectral_irradiance_framebuffer_t
+{
+    magik_command_header_t header;
+} magik_command_clear_intrinsic_spectral_irradiance_framebuffer_t;
 
 // ##########################
 // ### 4000 - 4999 Worker ###

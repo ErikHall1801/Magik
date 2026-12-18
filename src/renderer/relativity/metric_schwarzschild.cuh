@@ -74,7 +74,7 @@ namespace magik
 
 
     /* Specialization */
-    using schwarzschild_metric = metric<e_magik_spacetime_metric_types::SCHWARZSCHILD>;
+    using schwarzschild_metric = metric<e_magik_spacetime_metric_types::MAGIK_METRIC_SCHWARZSCHILD>;
 
     template<> struct schwarzschild_metric::params_t
     {

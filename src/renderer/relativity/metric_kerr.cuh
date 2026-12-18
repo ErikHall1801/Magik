@@ -107,7 +107,7 @@ namespace magik
 
 
     /* Specialization */
-    using kerr_metric = metric<e_magik_spacetime_metric_types::KERR>;
+    using kerr_metric = metric<e_magik_spacetime_metric_types::MAGIK_METRIC_KERR>;
 
     template<> struct kerr_metric::params_t
     {

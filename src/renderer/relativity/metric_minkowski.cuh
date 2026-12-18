@@ -15,7 +15,7 @@ namespace magik
 
 
     /* Specialization */
-    using minkowski_metric = metric<e_magik_spacetime_metric_types::MINKOWSKI>;
+    using minkowski_metric = metric<e_magik_spacetime_metric_types::MAGIK_METRIC_MINKOWSKI>;
 
     template<> struct minkowski_metric::params_t 
     {
