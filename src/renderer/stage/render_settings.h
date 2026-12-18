@@ -19,13 +19,10 @@ namespace magik
         uint32_t x_sample_max = 1024;
         float noise_threshold = 0.005f;
         float noise_floor = 0.0001f;
-        uint32_t ray_pool_capacity = 2000000;
+        uint32_t ray_pool_capacity = 500000;
     
         // Advanced
-        uint32_t noise_test_interval = 32;
         float refill_threshold = 0.5f;
-        float sort_entropy_threshold = 0.2f;
-        uint32_t sort_entropy_measurement_interval = 128;
-        uint32_t morton_leaf_cell_size = 4;
+        uint32_t progression_tile_size = 32;
     };
 }

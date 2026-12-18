@@ -62,35 +62,55 @@ namespace magik
         return spread_bits_16(x) | (spread_bits_16(y) << 1);
     }
 
-    __global__ static void kernel_generate_morton_keys(uint32_t* d_key, uint32_t* d_pixel_id, uint32_t x_resolution, uint32_t y_resolution)
+    __global__ static void kernel_generate_morton_keys(uint64_t* d_key, uint32_t* d_pixel_id, uint32_t x_resolution, uint32_t y_resolution, uint32_t tile_size, uint32_t n_tile_x, uint32_t tile_id_bits, uint32_t local_bits)
     {
         uint32_t thread_id = blockIdx.x * blockDim.x + threadIdx.x;
         if(thread_id >= x_resolution*y_resolution) return;
-        d_key[thread_id] = morton_2d(thread_id % x_resolution, thread_id / x_resolution);
+        uint32_t x = thread_id % x_resolution;
+        uint32_t y = thread_id / x_resolution;
+        uint32_t tile_x = x / tile_size, tile_y = y / tile_size;
+
+        int64_t dx = int64_t(2 * tile_x * tile_size + tile_size) - int64_t(x_resolution);
+        int64_t dy = int64_t(2 * tile_y * tile_size + tile_size) - int64_t(y_resolution);
+        uint64_t dist_sq = uint64_t(dx * dx + dy * dy);
+
+        uint64_t tile_id = uint64_t(tile_y) * n_tile_x + tile_x;
+        uint64_t local = morton_2d(x % tile_size, y % tile_size);
+
+        d_key[thread_id] = (dist_sq << (tile_id_bits + local_bits)) | (tile_id << local_bits) | local;
         d_pixel_id[thread_id] = thread_id;
     }
 
-    void launch_kernel_compute_pixel_morton_value(uint32_t* d_pixel_order, uint32_t x_resolution, uint32_t y_resolution, uint32_t threads_per_block, cudaStream_t user_stream)
+    void launch_kernel_compute_pixel_morton_value(uint32_t* d_pixel_order, uint32_t tile_size, uint32_t x_resolution, uint32_t y_resolution, uint32_t threads_per_block, cudaStream_t user_stream)
     {
         uint32_t n_pixel = x_resolution*y_resolution;
-        uint32_t n_key_bits = 2*std::bit_width(std::max(x_resolution, y_resolution) -1);
+        uint32_t n_tile_x = (x_resolution + tile_size - 1) / tile_size;
+        uint32_t n_tile_y = (y_resolution + tile_size - 1) / tile_size;
+        uint32_t n_tile = n_tile_x * n_tile_y;
+        uint32_t local_bits = 2 * std::countr_zero(tile_size);
+        uint32_t tile_id_bits = std::bit_width(n_tile - 1);
+        uint64_t max_dx = uint64_t(x_resolution) + tile_size;
+        uint64_t max_dy = uint64_t(y_resolution) + tile_size;
+        uint32_t dist_bits = std::bit_width(max_dx * max_dx + max_dy * max_dy);
+        uint32_t n_key_bits = dist_bits + tile_id_bits + local_bits;
+        MAGIK_ASSERT(n_key_bits <= 64, "Pixel order key does not fit in 64 bits");
 
-        uint32_t* d_key_in_tmp_buffer = nullptr;
-        uint32_t* d_key_out_tmp_buffer = nullptr;
+        uint64_t* d_key_in_tmp_buffer = nullptr;
+        uint64_t* d_key_out_tmp_buffer = nullptr;
         uint32_t* d_value_in_tmp_buffer = nullptr;
-        check_cuda_errors(cudaMallocAsync(&d_key_in_tmp_buffer, n_pixel * sizeof(uint32_t), user_stream));
-        check_cuda_errors(cudaMallocAsync(&d_key_out_tmp_buffer, n_pixel * sizeof(uint32_t), user_stream));
+        check_cuda_errors(cudaMallocAsync(&d_key_in_tmp_buffer, n_pixel * sizeof(uint64_t), user_stream));
+        check_cuda_errors(cudaMallocAsync(&d_key_out_tmp_buffer, n_pixel * sizeof(uint64_t), user_stream));
         check_cuda_errors(cudaMallocAsync(&d_value_in_tmp_buffer, n_pixel * sizeof(uint32_t), user_stream));
 
         uint32_t n_block = (n_pixel + threads_per_block - 1) / threads_per_block;
-        kernel_generate_morton_keys<<<n_block, threads_per_block, 0, user_stream>>>(d_key_in_tmp_buffer, d_value_in_tmp_buffer, x_resolution, y_resolution);
+        kernel_generate_morton_keys<<<n_block, threads_per_block, 0, user_stream>>>(d_key_in_tmp_buffer, d_value_in_tmp_buffer, x_resolution, y_resolution, tile_size, n_tile_x, tile_id_bits, local_bits);
         check_cuda_errors(cudaGetLastError());
 
         size_t scratch_bytes = 0;
-        check_cuda_errors(cub::DeviceRadixSort::SortPairs(nullptr, scratch_bytes, d_key_in_tmp_buffer, d_key_out_tmp_buffer, d_value_in_tmp_buffer, d_pixel_order, static_cast<int>(n_pixel), 0, n_key_bits, user_stream));
+        check_cuda_errors(cub::DeviceRadixSort::SortPairs(nullptr, scratch_bytes, d_key_in_tmp_buffer, d_key_out_tmp_buffer, d_value_in_tmp_buffer, d_pixel_order, static_cast<int>(n_pixel), 0, static_cast<int>(n_key_bits), user_stream));
         void* d_scratch = nullptr;
         check_cuda_errors(cudaMallocAsync(&d_scratch, scratch_bytes, user_stream));
-        check_cuda_errors(cub::DeviceRadixSort::SortPairs(d_scratch, scratch_bytes, d_key_in_tmp_buffer, d_key_out_tmp_buffer, d_value_in_tmp_buffer, d_pixel_order, static_cast<int>(n_pixel), 0, n_key_bits, user_stream));
+        check_cuda_errors(cub::DeviceRadixSort::SortPairs(d_scratch, scratch_bytes, d_key_in_tmp_buffer, d_key_out_tmp_buffer, d_value_in_tmp_buffer, d_pixel_order, static_cast<int>(n_pixel), 0, static_cast<int>(n_key_bits), user_stream));
 
         check_cuda_errors(cudaFreeAsync(d_scratch, user_stream));
         check_cuda_errors(cudaFreeAsync(d_value_in_tmp_buffer, user_stream));

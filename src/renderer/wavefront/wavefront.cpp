@@ -19,7 +19,7 @@ namespace magik
         launch_kernel_generate_initial_conditions_async(state, stage, user_stream);
     }
 
-    static void allocate_wavefront_state_async(wavefront_state_t& state, uint32_t ray_pool_capacity, uint32_t x_resolution, uint32_t y_resolution, uint32_t n_isi_bin, cudaStream_t user_stream)
+    static void allocate_wavefront_state_async(wavefront_state_t& state, uint32_t ray_pool_capacity, uint32_t tile_size, uint32_t x_resolution, uint32_t y_resolution, uint32_t n_isi_bin, uint32_t wavefront_threads_per_pixel, cudaStream_t user_stream)
     {
         auto& film_pool = state.film.pool;
         auto& ray_pool = state.paths.ray_pool;
@@ -60,7 +60,7 @@ namespace magik
 
         check_cuda_errors(cudaMemsetAsync(arena.d_base, 0x0, total_size_bytes, user_stream));
 
-        launch_kernel_compute_pixel_morton_value(progress.convergence_pool.get<pixel_order_t>(), x_resolution, y_resolution, 16, user_stream);
+        launch_kernel_compute_pixel_morton_value(progress.convergence_pool.get<pixel_order_t>(), tile_size, x_resolution, y_resolution, wavefront_threads_per_pixel, user_stream);
     }
 
     static void reset_wavefront_state_async(wavefront_state_t& state, stage_t &stage, color_pipeline_descriptor_t& color_pipeline, cudaStream_t user_stream)
@@ -107,7 +107,7 @@ namespace magik
         auto& optical_system = stage.optical_system_settings;
         auto& active_settings = stage.render_settings;
         release_wavefront_state(state, user_stream);
-        allocate_wavefront_state_async(state, active_settings.ray_pool_capacity, optical_system.x_resolution, optical_system.y_resolution, color_pipeline.n_spectral_bin, user_stream);
+        allocate_wavefront_state_async(state, active_settings.ray_pool_capacity, active_settings.progression_tile_size, optical_system.x_resolution, optical_system.y_resolution, color_pipeline.n_spectral_bin, stage.render_settings.wavefront_threads_per_block, user_stream);
         reset_wavefront_state_async(state, stage, color_pipeline, user_stream);
     }
 

@@ -700,30 +700,13 @@ typedef enum e_magik_cqs_command_types
     MAGIK_COMMAND_SET_REFILL_THRESHOLD = 8200,
 
     /**
-    * @brief Magik's wavefront sampler is composed of various internal queue's which hold ray id's. Over time the queue's become increasingly
-    * disordered which hurts performance as, for instance, memory access patterns become essentially random. Sorting improves coherence but is not 
-    * free. Instead of a fixed interval between sorts Magik uses a dynamic heuristic to measure the disorder of a queue and sort it on demand.
-    * The value is normalized [0-1] where 1 means a sort only happens when the queue has reached maximum possible disorder. A good default value 
-    * is [TO BE DETERMINED]. This commands range is [0-1]. This is an advanced setting !  
+    * @brief Magik's wavefront renderer uses a work queue to determine how many rays need to be send out. Ray's in this pool do not intrinsicly have any 
+    * association with pixels. During the path initialization process this association is created and each ray is given a pixel id. The algorithm used to
+    * determine which pixel id a ray gets is based on the morton z order, modified to create a centre-out wave of tiles. The size of these tiles is 
+    * determined by this command. 
+    * Be aware, the tile size has to be a power of two. A good default value is 64. 
     */
-    MAGIK_COMMAND_SET_SORT_ENTROPY_THRESHOLD = 8201,
-
-    /**
-    * @brief Magik uses an entropy-like metric to determine how disordered the wavefront's queue's are. Taking these periodic measurements is not 
-    * cheap itself. This command sets after how many cycles the metrics are measured. Do note, the sample count is a variable local to each ray in 
-    * flight. Thus it cannot be used to determine measurements intervals. Instead cycles are measured, which can be imagined as advacing the wavefront 
-    * by N steps. 
-    * A decent default value is 128. This commands range is [0-Inf]. This is considered an advanced setting ! 
-    */
-    MAGIK_COMMAND_SET_QUEUE_ENTROPY_MEASUREMENT_INTERVAL = 8202,
-
-    /**
-    * @brief The morton hierarchy is used by Magik to determine where ray's draw work from during the refilling process. The hierarchy imagines a spatial
-    * partitioning grid over the image with increasing sizes. For a setting of 2, the leaf cell containes 4 rays, the next 4x4 = 16, the next 8x8 and so 
-    * on. Since many rays might attempt to draw work at once atomic operations are used. Smaller leaf sizes reduce contention between threads. Larger cells
-    * draw work from more regions of the image, allowing for quicker decisions. A good default value is 4x4. This is considered an advanced setting ! 
-    */
-    MAGIK_COMMAND_SET_MORTON_LEAF_CELL_SIZE = 8203,
+    MAGIK_COMMAND_SET_PROGRESS_TILE_SIZE = 82001,
 } e_magik_cqs_command_types;
 
 /**
@@ -1060,23 +1043,11 @@ typedef struct MAGIK_ALIGN8 magik_command_set_refill_threshold_t
     float threshold;
 } magik_command_set_refill_threshold_t;
 
-typedef struct MAGIK_ALIGN8 magik_command_set_sort_entropy_threshold_t
+typedef struct MAGIK_ALIGN8 magik_command_set_progress_tile_size_t
 {
     magik_command_header_t header;
-    float threshold;
-} magik_command_set_sort_entropy_threshold_t;
-
-typedef struct MAGIK_ALIGN8 magik_command_set_queue_entropy_measurement_interval_t
-{
-    magik_command_header_t header;
-    uint32_t interval_in_cycles;
-} magik_command_set_queue_entropy_measurement_interval_t;
-
-typedef struct MAGIK_ALIGN8 magik_command_set_morton_leaf_cell_size_t
-{
-    magik_command_header_t header;
-    uint32_t leaf_size; 
-} magik_command_set_morton_leaf_cell_size_t;
+    uint32_t progress_tile_size; 
+} magik_command_set_progress_tile_size_t;
 
 /**
 * @brief The list of all event types Magik can push to the event stream. Whenever the DCC submits a command one of three things can happen. 

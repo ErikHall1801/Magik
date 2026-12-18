@@ -708,33 +708,13 @@ namespace magik
             }
         ),
 
-        command<MAGIK_COMMAND_SET_SORT_ENTROPY_THRESHOLD, MAGIK_MUTATING>
+        command<MAGIK_COMMAND_SET_PROGRESS_TILE_SIZE, MAGIK_MUTATING>
         (
-            [](command_context_t ctx, const magik_command_set_sort_entropy_threshold_t& cmd)
+            [](command_context_t ctx, const magik_command_set_progress_tile_size_t& cmd)
             {
                 raise_update_policy(ctx.wavefront_update_policy, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
-                if(cmd.threshold < 0.0f || isnan(cmd.threshold) || isinf(cmd.threshold)) {warning(ctx, cmd.header, MAGIK_RESULT_INVALID_VALUE_RANGE); return; }
-                ctx.stage.render_settings.sort_entropy_threshold = cmd.threshold;
-            }
-        ),
-
-        command<MAGIK_COMMAND_SET_QUEUE_ENTROPY_MEASUREMENT_INTERVAL, MAGIK_MUTATING>
-        (
-            [](command_context_t ctx, const magik_command_set_queue_entropy_measurement_interval_t& cmd)
-            {
-                raise_update_policy(ctx.wavefront_update_policy, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
-                if(cmd.interval_in_cycles == 0 || isnan(cmd.interval_in_cycles) || isinf(cmd.interval_in_cycles)) {warning(ctx, cmd.header, MAGIK_RESULT_INVALID_VALUE_RANGE); return; }
-                ctx.stage.render_settings.sort_entropy_measurement_interval = cmd.interval_in_cycles;
-            }
-        ),
-
-        command<MAGIK_COMMAND_SET_MORTON_LEAF_CELL_SIZE, MAGIK_MUTATING>
-        (
-            [](command_context_t ctx, const magik_command_set_morton_leaf_cell_size_t& cmd)
-            {
-                raise_update_policy(ctx.wavefront_update_policy, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
-                if(cmd.leaf_size == 0 || isnan(cmd.leaf_size) || isinf(cmd.leaf_size)) {warning(ctx, cmd.header, MAGIK_RESULT_INVALID_VALUE_RANGE); return; }
-                ctx.stage.render_settings.morton_leaf_cell_size = cmd.leaf_size;
+                if(isnan(cmd.progress_tile_size) || isinf(cmd.progress_tile_size) || ((cmd.progress_tile_size != 0) && ((cmd.progress_tile_size & (cmd.progress_tile_size - 1)) == 0))) {warning(ctx, cmd.header, MAGIK_RESULT_INVALID_VALUE_RANGE); return; }
+                ctx.stage.render_settings.progression_tile_size = cmd.progress_tile_size;
             }
         ),
     });
