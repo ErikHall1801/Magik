@@ -712,8 +712,8 @@ namespace magik
         (
             [](command_context_t ctx, const magik_command_set_progress_tile_size_t& cmd)
             {
-                raise_update_policy(ctx.wavefront_update_policy, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
-                if(isnan(cmd.progress_tile_size) || isinf(cmd.progress_tile_size) || ((cmd.progress_tile_size != 0) && ((cmd.progress_tile_size & (cmd.progress_tile_size - 1)) == 0))) {warning(ctx, cmd.header, MAGIK_RESULT_INVALID_VALUE_RANGE); return; }
+                raise_update_policy(ctx.wavefront_update_policy, MAGIK_WAVEFRONT_UPDATE_POLICY_REALLOC);
+                if(isnan(cmd.progress_tile_size) || isinf(cmd.progress_tile_size) || ((cmd.progress_tile_size != 0) && ((cmd.progress_tile_size & (cmd.progress_tile_size - 1)) != 0))) {warning(ctx, cmd.header, MAGIK_RESULT_INVALID_VALUE_RANGE); return; }
                 ctx.stage.render_settings.progression_tile_size = cmd.progress_tile_size;
             }
         ),

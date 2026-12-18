@@ -713,7 +713,7 @@ typedef enum e_magik_cqs_command_types
     * determined by this command. 
     * Be aware, the tile size has to be a power of two. A good default value is 64. 
     */
-    MAGIK_COMMAND_SET_PROGRESS_TILE_SIZE = 82001,
+    MAGIK_COMMAND_SET_PROGRESS_TILE_SIZE = 8201,
 } e_magik_cqs_command_types;
 
 /**
