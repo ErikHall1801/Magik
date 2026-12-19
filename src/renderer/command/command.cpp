@@ -717,6 +717,16 @@ namespace magik
                 ctx.stage.render_settings.progression_tile_size = cmd.progress_tile_size;
             }
         ),
+
+        command<MAGIK_COMMAND_SET_GLOBAL_SEED, MAGIK_MUTATING>
+        (
+            [](command_context_t ctx, const magik_command_set_global_seed_t& cmd)
+            {
+                raise_update_policy(ctx.wavefront_update_policy, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
+                if(isnan(cmd.global_seed) || isinf(cmd.global_seed)) {warning(ctx, cmd.header, MAGIK_RESULT_INVALID_VALUE_RANGE); return; }
+                ctx.stage.render_settings.global_seed = cmd.global_seed;
+            }
+        ),
     });
 
     const command_element_t* find_command(uint32_t type)

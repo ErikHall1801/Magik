@@ -714,6 +714,12 @@ typedef enum e_magik_cqs_command_types
     * Be aware, the tile size has to be a power of two. A good default value is 64. 
     */
     MAGIK_COMMAND_SET_PROGRESS_TILE_SIZE = 8201,
+
+    /**
+    * @brief This command sets the global seed used by the RNG machinery. Magik has no intrinsic way to change this seed itself. If the DCC wishes to change
+    * the seed at each frame of an animation it must do so manually ! 
+    */
+    MAGIK_COMMAND_SET_GLOBAL_SEED = 8202,
 } e_magik_cqs_command_types;
 
 /**
@@ -1056,6 +1062,12 @@ typedef struct MAGIK_ALIGN8 magik_command_set_progress_tile_size_t
     magik_command_header_t header;
     uint32_t progress_tile_size; 
 } magik_command_set_progress_tile_size_t;
+
+typedef struct MAGIK_ALIGN8 magik_command_set_global_seed_t
+{
+    magik_command_header_t header;
+    uint64_t global_seed; 
+} magik_command_set_global_seed_t;
 
 /**
 * @brief The list of all event types Magik can push to the event stream. Whenever the DCC submits a command one of three things can happen. 
