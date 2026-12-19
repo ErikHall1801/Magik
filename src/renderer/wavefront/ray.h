@@ -169,7 +169,7 @@ namespace magik
     struct intrinsic_spectral_irradiance_t { using type = float; uint32_t n_dimension = 1; };
 
     // Randomness
-    struct random_device_t { using type = curandStatePhilox4_32_10_t; uint32_t n_dimension = 1; }; 
+    struct packed_rng_variables_t { using type = uint64_t; uint32_t n_dimension = 1; };
 
     // Geodesic
     struct initial_observer_spatial_direction_t { using type = vec4f; uint32_t n_dimension = 1; };

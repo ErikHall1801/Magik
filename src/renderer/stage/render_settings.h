@@ -20,6 +20,7 @@ namespace magik
         float noise_threshold = 0.005f;
         float noise_floor = 0.0001f;
         uint32_t ray_pool_capacity = 500000;
+        uint64_t global_seed = 352412;
     
         // Advanced
         float refill_threshold = 0.5f;

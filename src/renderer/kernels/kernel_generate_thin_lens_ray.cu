@@ -3,12 +3,13 @@
 #include "cuda_host_utilities.h"
 #include "device_sensor_utilities.cuh"
 #include "thin_lens.cuh"
+#include "cuda_device_random_utilities.cuh"
 
 namespace magik
 {
     struct kernel_generate_thin_lens_ray_args_t
     {
-        curandStatePhilox4_32_10* d_random_device = nullptr;
+        uint64_t* d_packed_rng_variables = nullptr;
         uint32_t* d_pixel_id = nullptr;
         vec4f* d_initial_observer_spatial_direction = nullptr;
         vec4f* d_initial_observer_spatial_position = nullptr;
@@ -20,6 +21,7 @@ namespace magik
         uint32_t* d_initial_conditions_queue_id = nullptr;
         uint32_t* d_initial_conditions_queue_count = nullptr;
 
+        uint64_t global_seed;
         uint32_t x_resolution;
         uint32_t y_resolution;
         float max_wavelength_nm;
@@ -37,7 +39,7 @@ namespace magik
             auto& ray_pool = state.paths.ray_pool;
             auto& queue_pool = state.paths.queue_pool;
 
-            r.d_random_device = ray_pool.get<random_device_t>();
+            r.d_packed_rng_variables = ray_pool.get<packed_rng_variables_t>();
             r.d_pixel_id = ray_pool.get<pixel_id_t>();
             r.d_initial_observer_spatial_direction = ray_pool.get<initial_observer_spatial_direction_t>();
             r.d_initial_observer_spatial_position = ray_pool.get<initial_observer_spatial_position_t>();
@@ -50,6 +52,7 @@ namespace magik
             r.d_initial_conditions_queue_count = queue_pool.get_live_count_device_ptr<initial_conditions_queue_t>();
 
             auto& optical_system_settings = stage.optical_system_settings;
+            r.global_seed = stage.render_settings.global_seed;
             r.x_resolution = optical_system_settings.x_resolution;
             r.y_resolution = optical_system_settings.y_resolution;
 
@@ -76,7 +79,9 @@ namespace magik
         // Logic for making the ray dir and orig. 
         vec3f ray_dir, ray_orig;
 
-        vec3f sensor_pos = generate_z_aligned_sensor_position(args.sensor_diagonal_mm, pixel_id, args.x_resolution, args.y_resolution, &args.d_random_device[ray_id]);
+        curandStatePhilox4_32_10 rng_state = create_philox_rng(args.global_seed, args.d_packed_rng_variables[ray_id]);
+
+        vec3f sensor_pos = generate_z_aligned_sensor_position(args.sensor_diagonal_mm, pixel_id, args.x_resolution, args.y_resolution, &rng_state);
         vec3f sensor_dir = vec3f{0.0f, 0.0f, -1.0f};
 
         magik::generate_thin_lens_ray(&ray_dir, &ray_orig, sensor_dir, sensor_pos, args.focal_length);
@@ -89,11 +94,13 @@ namespace magik
         args.d_initial_observer_spatial_position[ray_id] = vec4f{ray_orig.x, ray_orig.y, ray_orig.z, 0.0f};
 
         float pdf; // Setting for the sampling strategy ? 
-        draw_random_wavelength_cmf_inverse_cdf(&args.d_sensor_wavelength_nm[ray_id], &pdf, args.color_pipeline_descriptor, &args.d_random_device[ray_id]);
+        draw_random_wavelength_cmf_inverse_cdf(&args.d_sensor_wavelength_nm[ray_id], &pdf, args.color_pipeline_descriptor, &rng_state);
         args.d_throughput[ray_id] = 1.0f / pdf;
 
         uint32_t slot = atomicAdd(args.d_initial_conditions_queue_count, 1);
         args.d_initial_conditions_queue_id[slot] = ray_id;
+
+        bump_packed_rng_variables_counter(&args.d_packed_rng_variables[ray_id]);
     }
 
     void launch_kernel_generate_thin_lens_ray_async(wavefront_state_t& state, stage_t& stage, color_pipeline_descriptor_t& color_pipeline_descriptor, cudaStream_t user_stream)

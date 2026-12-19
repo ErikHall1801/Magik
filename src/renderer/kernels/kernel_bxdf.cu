@@ -11,6 +11,8 @@
 #include "bxdf_utilities.cuh"
 #include "matter_examples.cuh"
 
+#include "cuda_device_random_utilities.cuh"
+
 namespace magik
 {
     struct kernel_bxdf_args_t
@@ -25,7 +27,7 @@ namespace magik
         uint32_t* d_hit_matter_slot = nullptr;
         vec4f* d_hit_normal = nullptr;
         float* d_sensor_wavelength_nm = nullptr;
-        curandStatePhilox4_32_10* d_random_device = nullptr;
+        uint64_t* d_packed_rng_variables = nullptr;
         uint32_t* d_n_reflected = nullptr;
         float* d_spectral_radiance = nullptr;
         vec4f* d_current_four_position = nullptr;
@@ -38,7 +40,9 @@ namespace magik
         float* d_throughput = nullptr;
         vec2f* d_packed_affine_parameters = nullptr;
 
-        __host__ static kernel_bxdf_args_t create(wavefront_state_t& state)
+        uint64_t global_seed;
+
+        __host__ static kernel_bxdf_args_t create(wavefront_state_t& state, uint64_t global_seed)
         {
             kernel_bxdf_args_t r;
             auto& ray_pool = state.paths.ray_pool;
@@ -53,7 +57,7 @@ namespace magik
             r.d_hit_matter_slot = ray_pool.get<hit_matter_slot_t>();
             r.d_hit_normal = ray_pool.get<hit_normal_t>();
             r.d_sensor_wavelength_nm = ray_pool.get<sensor_wavelength_nm_t>();
-            r.d_random_device = ray_pool.get<random_device_t>();
+            r.d_packed_rng_variables = ray_pool.get<packed_rng_variables_t>();
             r.d_n_reflected = ray_pool.get<n_reflected_t>();
             r.d_spectral_radiance = ray_pool.get<spectral_radiance_t>();
             r.d_current_four_position = ray_pool.get<current_four_position_t>();
@@ -65,6 +69,7 @@ namespace magik
             r.d_initial_four_vector_contraction = ray_pool.get<initial_four_vector_contraction_t>();
             r.d_throughput = ray_pool.get<throughput_t>();
             r.d_packed_affine_parameters = ray_pool.get<packed_affine_parameters_t>();
+            r.global_seed = global_seed;
 
             return r;
         }
@@ -78,7 +83,9 @@ namespace magik
         uint32_t matter_slot = args.d_hit_matter_slot[ray_id];
         if(matter_slot != kernel_matter_slot) return;
 
-        bxdf_velocity_context v_context = generate_velocity_context(args.d_sensor_wavelength_nm[ray_id], metric<T>::length_scale(metric_parameters), args.d_initial_four_vector_contraction[ray_id], args.d_packed_affine_parameters[ray_id].x, args.d_packed_affine_parameters[ray_id].y, args.d_throughput[ray_id], args.d_current_four_position[ray_id], args.d_current_four_momentum[ray_id], args.d_next_four_position[ray_id], args.d_next_four_momentum[ray_id], args.d_momentum_derivative_start[ray_id], args.d_momentum_derivative_end[ray_id], vec3f{args.d_hit_normal[ray_id].x, args.d_hit_normal[ray_id].y, args.d_hit_normal[ray_id].z}, &args.d_random_device[ray_id]);
+        curandStatePhilox4_32_10 rng_state = create_philox_rng(args.global_seed, args.d_packed_rng_variables[ray_id]);
+
+        bxdf_velocity_context v_context = generate_velocity_context(args.d_sensor_wavelength_nm[ray_id], metric<T>::length_scale(metric_parameters), args.d_initial_four_vector_contraction[ray_id], args.d_packed_affine_parameters[ray_id].x, args.d_packed_affine_parameters[ray_id].y, args.d_throughput[ray_id], args.d_current_four_position[ray_id], args.d_current_four_momentum[ray_id], args.d_next_four_position[ray_id], args.d_next_four_momentum[ray_id], args.d_momentum_derivative_start[ray_id], args.d_momentum_derivative_end[ray_id], vec3f{args.d_hit_normal[ray_id].x, args.d_hit_normal[ray_id].y, args.d_hit_normal[ray_id].z}, &rng_state);
         vec3f result_three_velocity = -bxdf_matter::local_proper_velocity_function(v_context); // Negated so authors direct physical velocities
 
         bxdf_material_context m_context = generate_material_context<T>(metric_parameters, v_context, -result_three_velocity / magik::speed_of_light);
@@ -96,6 +103,8 @@ namespace magik
             uint32_t advance_slot = atomicAdd(args.d_advance_A_queue_count, 1);
             args.d_advance_A_queue_id[advance_slot] = ray_id;
         }
+
+        bump_packed_rng_variables_counter(&args.d_packed_rng_variables[ray_id]);
     }
  
     /*
@@ -122,7 +131,7 @@ namespace magik
         uint32_t threads_per_block = stage.render_settings.wavefront_threads_per_block;
         uint32_t n_block = (queue_pool.ceiling + threads_per_block - 1) / threads_per_block;
 
-        kernel_bxdf_args_t args = kernel_bxdf_args_t::create(state);
+        kernel_bxdf_args_t args = kernel_bxdf_args_t::create(state, stage.render_settings.global_seed);
         bool time_reversed = true;
 
         bool successful = dispatch_list(supported_metrics{}, stage.relativity_settings.metric_type, [&](auto tag)

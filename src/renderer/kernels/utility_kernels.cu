@@ -4,6 +4,7 @@
 #include "render_settings.h"
 #include "device_color_utilities.cuh"
 #include "internal_error.h"
+#include "cuda_device_random_utilities.cuh"
 
 namespace magik
 {
@@ -36,7 +37,7 @@ namespace magik
 
         unsigned long long* d_n_work_item_issued; 
         uint32_t* d_pixel_id;
-        curandStatePhilox4_32_10_t* d_random_device;
+        uint64_t* d_packed_rng_variables;
         uint32_t* d_active_pixel;
         unsigned long long* d_n_active;
 
@@ -54,7 +55,7 @@ namespace magik
             r.d_lens_queue_count = queue_pool.get_live_count_device_ptr<lens_queue_t>();
             r.d_n_work_item_issued = state.progress.d_n_work_item_issued;;
             r.d_pixel_id = ray_pool.get<pixel_id_t>();
-            r.d_random_device = ray_pool.get<random_device_t>();
+            r.d_packed_rng_variables = ray_pool.get<packed_rng_variables_t>();
             r.d_active_pixel = state.progress.convergence_pool.get<active_pixel_t>();
             r.d_n_active = state.progress.d_n_active;
             return r;
@@ -77,7 +78,8 @@ namespace magik
 
         unsigned long long item = atomicAdd(args.d_n_work_item_issued, 1ull);
         args.d_pixel_id[ray_id] = args.d_active_pixel[item % n_active];
-        curand_init(clock64(), ray_id, 0, &args.d_random_device[ray_id]);
+        
+        args.d_packed_rng_variables[ray_id] = pack_rng_variables(item, 0);
 
         uint32_t slot = atomicAdd(args.d_lens_queue_count, 1);
         args.d_lens_queue_id[slot] = ray_id;
