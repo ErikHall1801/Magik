@@ -2444,6 +2444,21 @@ namespace magik
                 return exp(static_cast<T>(-0.5)*(((x-offset) * (x-offset))/(width*width)))*scale;
             }
 
+            template<typename T> MAGIK_DEVICE_HOST constexpr auto evaluate_blue_neon_spectrum(T wavelength)
+            {
+                T f0 = gaussian_distribution(wavelength, static_cast<T>(550.0), static_cast<T>(450.0), static_cast<T>(6.0));
+                T f1 = gaussian_distribution(wavelength, static_cast<T>(465.0), static_cast<T>(21.0), static_cast<T>(25.0));
+                T f2 = gaussian_distribution(wavelength, static_cast<T>(469.5), static_cast<T>(0.5), static_cast<T>(30.0));
+                T f3 = gaussian_distribution(wavelength, static_cast<T>(486.5), static_cast<T>(0.5), static_cast<T>(10.0));
+                T f4 = gaussian_distribution(wavelength, static_cast<T>(494.0), static_cast<T>(0.5), static_cast<T>(17.0));
+                T f5 = gaussian_distribution(wavelength, static_cast<T>(503.0), static_cast<T>(0.5), static_cast<T>(16.0));
+                T f6 = gaussian_distribution(wavelength, static_cast<T>(588.0), static_cast<T>(0.5), static_cast<T>(49.0));
+                T f7 = gaussian_distribution(wavelength, static_cast<T>(668.0), static_cast<T>(0.5), static_cast<T>(39.0));
+                T f8 = gaussian_distribution(wavelength, static_cast<T>(759.0), static_cast<T>(1.0), static_cast<T>(23.0));
+                T f9 = gaussian_distribution(wavelength, static_cast<T>(822.5), static_cast<T>(0.5), static_cast<T>(23.0));
+                return f0 + f1 + f2 + f3 + f4 + f5 + f6 + f7 + f8 + f9;
+            }
+
             template<typename T> MAGIK_DEVICE_HOST constexpr auto evaluate_red_neon_spectrum(T wavelength)
             {
                 T f0 = gaussian_distribution(wavelength, static_cast<T>(532.5), static_cast<T>(1.41421356237), static_cast<T>(13.0));
