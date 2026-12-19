@@ -77,7 +77,9 @@ namespace magik
 
     bool extract_event_element(base_cqs_buffer_t* event_buffer, event_element_t& evt, size_t& playhead, size_t& command_offset);
 
-    bool try_dispatch_cqs_buffer(base_cqs_double_buffer_t& double_buffer);
+    bool try_dispatch_event_cqs_buffer(magik_render_manager_t ctx);
+    
+    bool try_dispatch_command_cqs_buffer(magik_render_manager_t ctx);
 
     void consume_forward_mutating_commands(magik_render_manager_t ctx);
 

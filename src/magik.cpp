@@ -242,6 +242,6 @@ MAGIK_API e_magik_result_types magik_cqs_push_command(magik_render_manager_t man
 MAGIK_API e_magik_result_types magik_cqs_dispatch_command_buffer(magik_render_manager_t manager, bool* is_dispatched)
 {
     if(!manager || !is_dispatched) return MAGIK_RESULT_INVALID_POINTER;
-    *is_dispatched = magik::try_dispatch_cqs_buffer(manager->cqs_streams.command);
+    *is_dispatched = magik::try_dispatch_command_cqs_buffer(manager);
     return MAGIK_RESULT_SUCCESS;
 }

@@ -742,7 +742,7 @@ namespace magik
         return nullptr;
     }
 
-    bool try_dispatch_cqs_buffer(base_cqs_double_buffer_t& double_buffer)
+    static bool try_dispatch_cqs_buffer(base_cqs_double_buffer_t& double_buffer)
     {
         if(!double_buffer.is_swap_ready.load(std::memory_order_acquire)) return false;
         std::swap(double_buffer.read, double_buffer.write);
@@ -753,6 +753,16 @@ namespace magik
         }
         double_buffer.is_swap_ready.store(false, std::memory_order_release);
         return true;
+    }
+
+    bool try_dispatch_event_cqs_buffer(magik_render_manager_t ctx)
+    {
+        return try_dispatch_cqs_buffer(ctx->cqs_streams.event);
+    }
+
+    bool try_dispatch_command_cqs_buffer(magik_render_manager_t ctx)
+    {
+        return try_dispatch_cqs_buffer(ctx->cqs_streams.command);
     }
 
     bool extract_event_element(base_cqs_buffer_t* event_buffer, event_element_t& evt, size_t& playhead, size_t& command_offset)

@@ -141,7 +141,7 @@ namespace magik
             update_performance_statistics(manager);
             splat_to_renderbuffer(manager);
             consume_forward_observing_commands(manager);
-            try_dispatch_cqs_buffer(manager->cqs_streams.event);
+            try_dispatch_event_cqs_buffer(manager);
 
             manager->performance_statistics.latest_total_ms = timer_stop(total_start);
         }
