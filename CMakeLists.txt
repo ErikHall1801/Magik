@@ -22,7 +22,7 @@ add_library(magik SHARED
         src/renderer/color/color_pipeline.cpp
 
         # command
-        src/renderer/command/command.cpp
+        src/renderer/cqs/command.cpp
 
         # framebuffer
         src/renderer/framebuffer/framebuffer.cpp
@@ -78,7 +78,7 @@ target_include_directories(magik
         ${CMAKE_CURRENT_SOURCE_DIR}/src/renderer
         ${CMAKE_CURRENT_SOURCE_DIR}/src/renderer/bxdf
         ${CMAKE_CURRENT_SOURCE_DIR}/src/renderer/color
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/renderer/command
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/renderer/cqs
         ${CMAKE_CURRENT_SOURCE_DIR}/src/renderer/framebuffer
         ${CMAKE_CURRENT_SOURCE_DIR}/src/renderer/kernels
         ${CMAKE_CURRENT_SOURCE_DIR}/src/renderer/memory

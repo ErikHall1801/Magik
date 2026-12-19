@@ -1,17 +1,20 @@
 #pragma once
 
 #include "magik.h"
+
+#include "cqs.h"
 #include "wavefront.h"
-#include "kernel_splat_to_renderbuffer.cuh"
 #include "framebuffer.h"
+
+#include "kernel_splat_to_renderbuffer.cuh"
 #include "command.h"
+#include "internal_sundial.h"
 #include "stage.h"
 #include "cuda_host_utilities.h"
 #include "color_pipeline.h"
 #include <thread>
 #include <atomic>
 #include <cstring>
-#include "internal_sundial.h"
 
 struct magik_render_manager
 {
@@ -80,11 +83,6 @@ struct magik_render_manager
         uint64_t total_paths_completed = 0;
         uint32_t paths_in_flight = 0;
     } performance_statistics;
-
-    MAGIK_HOST bool is_nominal()
-    {
-        return is_running.load(std::memory_order_relaxed);
-    }
 };
 
 namespace magik

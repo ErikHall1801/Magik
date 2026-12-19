@@ -1,10 +1,16 @@
 #include "command.h"
+#include <array>
+#include <cmath>
+#include <cstring>
+#include <limits>
+#include <string>
+#include <type_traits>
 
 namespace magik
 {
     template<typename F> struct command_traits_t;
 
-    template<typename F, typename P> struct command_traits_t<void (F::*)(command_context_t, const P&) const> { using payload_t = P; };
+    template<typename F, typename P> struct command_traits_t<void (F::*)(magik_render_manager_t, const P&) const> { using payload_t = P; };
  
     template<e_magik_cqs_command_types cmd_id, e_magik_cqs_command_application_types application_type, typename F> consteval command_element_t command(F)
     {
@@ -19,7 +25,7 @@ namespace magik
             static_cast<uint32_t>(cmd_id), 
             sizeof(P), 
             application_type,
-            [](command_context_t ctx, const void* raw) -> void
+            [](magik_render_manager_t ctx, const void* raw) -> void
             {
                 P cmd; std::memcpy(&cmd, raw, sizeof(P));
                 F{}(ctx, cmd);
@@ -39,22 +45,22 @@ namespace magik
         if(level > current) current = level;
     }
 
-    static void warning(command_context_t& ctx, const magik_command_header_t& cmd_header, e_magik_result_types c) 
+    static void warning(magik_render_manager_t ctx, const magik_command_header_t& cmd_header, e_magik_result_types c) 
     {
         magik_event_warning_t evt;
         evt.command_header = cmd_header;
         evt.header = magik_event_header_t{MAGIK_EVENT_WARNING, sizeof(magik_event_warning_t), 0};
         evt.warning_type = c;
-        push_element<magik_event_header_t>(ctx.cqs_streams.event.write, &evt);
+        push_element<magik_event_header_t>(ctx->cqs_streams.event.write, &evt);
     }
 
-    static void error(command_context_t& ctx, const magik_command_header_t& cmd_header, e_magik_result_types c) 
+    static void error(magik_render_manager_t ctx, const magik_command_header_t& cmd_header, e_magik_result_types c) 
     {
         magik_event_error_t evt;
         evt.command_header = cmd_header;
         evt.header = magik_event_header_t{MAGIK_EVENT_ERROR, sizeof(magik_event_error_t), 0};
         evt.error_type = c;
-        push_element<magik_event_header_t>(ctx.cqs_streams.event.write, &evt);
+        push_element<magik_event_header_t>(ctx->cqs_streams.event.write, &evt);
     }
 
     static void release_cqs_borrow_registry_element_memory(e_magik_cqs_memory_types memory_type, void* _data)
@@ -114,9 +120,9 @@ namespace magik
         // ##########################
         command<MAGIK_COMMAND_RELEASE_SESSION_HANDLE, MAGIK_MUTATING>
         (
-            [](command_context_t ctx, const magik_command_release_session_handle_t& cmd)
+            [](magik_render_manager_t ctx, const magik_command_release_session_handle_t& cmd)
             {
-                if(!release_cqs_borrow_registry_element_by_session_handle(ctx.cqs_streams.borrow_registry, cmd.session_handle))
+                if(!release_cqs_borrow_registry_element_by_session_handle(ctx->cqs_streams.borrow_registry, cmd.session_handle))
                 {
                     warning(ctx, cmd.header, MAGIK_RESULT_UNKNOWN_SESSION_HANDLE); return;
                 }
@@ -130,36 +136,36 @@ namespace magik
         // ############################################
         command<MAGIK_COMMAND_SUBMIT_STATUS_AND_ACTIVITY, MAGIK_OBSERVING>
         (
-            [](command_context_t ctx, const magik_command_submit_status_and_activity_t& cmd)
+            [](magik_render_manager_t ctx, const magik_command_submit_status_and_activity_t& cmd)
             {
                 magik_event_status_and_activity_submission_t evt{};
                 evt.header = magik_event_header_t{MAGIK_EVENT_STATUS_AND_ACTIVITY_SUBMISSION, sizeof(magik_event_status_and_activity_submission_t), cmd.header.user_handle};
-                evt.activity = ctx.activity_type;
-                evt.status = ctx.status;
-                evt.status_reason = ctx.status_reason;
-                push_element<magik_event_header_t>(ctx.cqs_streams.event.write, &evt);
+                evt.activity = ctx->activity.type;
+                evt.status = ctx->status.type;
+                evt.status_reason = ctx->status.reason;
+                push_element<magik_event_header_t>(ctx->cqs_streams.event.write, &evt);
             }
         ),
 
         command<MAGIK_COMMAND_SUBMIT_PERFORMANCE_STATISTICS, MAGIK_OBSERVING>
         (
-            [](command_context_t ctx, const magik_command_submit_performance_statistics_t& cmd)
+            [](magik_render_manager_t ctx, const magik_command_submit_performance_statistics_t& cmd)
             {
                 magik_event_performance_statistics_submission_t evt{};
                 evt.header = magik_event_header_t{MAGIK_EVENT_PERFORMANCE_STATISTICS_SUBMISSION, sizeof(magik_event_performance_statistics_submission_t), cmd.header.user_handle};
-                evt.latest_total_ms = ctx.latest_total_ms;
-                evt.latest_wavefront_ms = ctx.latest_wavefront_ms;
-                evt.total_borrow_registry_host = ctx.total_borrow_registry_host;
-                evt.total_borrow_registry_device = ctx.total_borrow_registry_device;
-                evt.total_borrow_registry_pinned = ctx.total_borrow_registry_pinned;
-                evt.total_borrow_registry_unified = ctx.total_borrow_registry_unified;
-                evt.total_wavefront_ray_pool = ctx.total_wavefront_ray_pool;
-                evt.total_wavefront_film_pool = ctx.total_wavefront_film_pool;
-                evt.total_wavefront_queue_pool = ctx.total_wavefront_queue_pool;
-                evt.timestamp_ns = ctx.timestamp_ns;
-                evt.total_paths_completed = ctx.total_paths_completed;
-                evt.paths_in_flight = ctx.paths_in_flight;
-                push_element<magik_event_header_t>(ctx.cqs_streams.event.write, &evt);
+                evt.latest_total_ms = ctx->performance_statistics.latest_total_ms;
+                evt.latest_wavefront_ms = ctx->performance_statistics.latest_wavefront_ms;
+                evt.total_borrow_registry_host = ctx->performance_statistics.total_borrow_registry_host;
+                evt.total_borrow_registry_device = ctx->performance_statistics.total_borrow_registry_device;
+                evt.total_borrow_registry_pinned = ctx->performance_statistics.total_borrow_registry_pinned;
+                evt.total_borrow_registry_unified = ctx->performance_statistics.total_borrow_registry_unified;
+                evt.total_wavefront_ray_pool = ctx->performance_statistics.total_wavefront_ray_pool;
+                evt.total_wavefront_film_pool = ctx->performance_statistics.total_wavefront_film_pool;
+                evt.total_wavefront_queue_pool = ctx->performance_statistics.total_wavefront_queue_pool;
+                evt.timestamp_ns = ctx->performance_statistics.timestamp_ns;
+                evt.total_paths_completed = ctx->performance_statistics.total_paths_completed;
+                evt.paths_in_flight = ctx->performance_statistics.paths_in_flight;
+                push_element<magik_event_header_t>(ctx->cqs_streams.event.write, &evt);
             }
         ),
 
@@ -170,34 +176,34 @@ namespace magik
         // ##############################################
         command<MAGIK_COMMAND_ADD_AOV, MAGIK_MUTATING>
         (
-            [](command_context_t ctx, const magik_command_add_aov_t& cmd)
+            [](magik_render_manager_t ctx, const magik_command_add_aov_t& cmd)
             {
                 std::string aov_name(cmd.name, cmd.length_of_name);
-                if(ctx.render_framebuffer.aov_collection.find(aov_name) != ctx.render_framebuffer.aov_collection.end()){warning(ctx, cmd.header, MAGIK_RESULT_AOV_NAME_COLLISION); return;}
+                if(ctx->render_framebuffer.aov_collection.find(aov_name) != ctx->render_framebuffer.aov_collection.end()){warning(ctx, cmd.header, MAGIK_RESULT_AOV_NAME_COLLISION); return;}
                 magik::render_framebuffer_base_t fb;
                 fb.channels = cmd.channels;
-                ctx.render_framebuffer.aov_collection.emplace(aov_name, fb);
-                raise_update_policy(ctx.render_framebuffer_update_policy, MAGIK_FRAMEBUFFER_UPDATE_POLICY_REALLOC_RENDERBUFFER);
+                ctx->render_framebuffer.aov_collection.emplace(aov_name, fb);
+                raise_update_policy(ctx->pending.framebuffer, MAGIK_FRAMEBUFFER_UPDATE_POLICY_REALLOC_RENDERBUFFER);
             }
         ),
 
         command<MAGIK_COMMAND_REMOVE_AOV, MAGIK_MUTATING>
         (
-            [](command_context_t ctx, const magik_command_remove_aov_t& cmd)
+            [](magik_render_manager_t ctx, const magik_command_remove_aov_t& cmd)
             {
                 std::string aov_name(cmd.name, cmd.length_of_name);
-                if(ctx.render_framebuffer.aov_collection.find(aov_name) == ctx.render_framebuffer.aov_collection.end()){warning(ctx, cmd.header, MAGIK_RESULT_UNKNOWN_AOV_NAME); return;}
-                ctx.render_framebuffer.aov_collection.erase(aov_name);
-                raise_update_policy(ctx.render_framebuffer_update_policy, MAGIK_FRAMEBUFFER_UPDATE_POLICY_REALLOC_RENDERBUFFER);
+                if(ctx->render_framebuffer.aov_collection.find(aov_name) == ctx->render_framebuffer.aov_collection.end()){warning(ctx, cmd.header, MAGIK_RESULT_UNKNOWN_AOV_NAME); return;}
+                ctx->render_framebuffer.aov_collection.erase(aov_name);
+                raise_update_policy(ctx->pending.framebuffer, MAGIK_FRAMEBUFFER_UPDATE_POLICY_REALLOC_RENDERBUFFER);
             }
         ),
 
         command<MAGIK_COMMAND_SUBMIT_AOV, MAGIK_OBSERVING>
         (
-            [](command_context_t ctx, const magik_command_submit_aov_t& cmd)
+            [](magik_render_manager_t ctx, const magik_command_submit_aov_t& cmd)
             {
                 uint64_t session_handle = cmd.session_handle;
-                auto& borrow_registry = ctx.cqs_streams.borrow_registry;
+                auto& borrow_registry = ctx->cqs_streams.borrow_registry;
                 cqs_borrow_registry_element_t* element;
 
                 if(cmd.session_handle == 0)
@@ -217,8 +223,8 @@ namespace magik
                     element = &borrow_registry.elements.find(session_handle)->second;
                 }
 
-                auto aov_element = ctx.render_framebuffer.aov_collection.find("beauty");
-                if(aov_element == ctx.render_framebuffer.aov_collection.end()) {warning(ctx, cmd.header, MAGIK_RESULT_UNKNOWN_AOV_NAME); return;}
+                auto aov_element = ctx->render_framebuffer.aov_collection.find("beauty");
+                if(aov_element == ctx->render_framebuffer.aov_collection.end()) {warning(ctx, cmd.header, MAGIK_RESULT_UNKNOWN_AOV_NAME); return;}
                 auto& render_framebuffer = aov_element->second;
 
                 size_t size_of_render_framebuffer = size_t(render_framebuffer.x_resolution)*size_t(render_framebuffer.y_resolution)*size_t(render_framebuffer.channels)*sizeof(float);
@@ -255,17 +261,17 @@ namespace magik
                 evt.data_size = size_of_render_framebuffer;
                 evt._data = element->_data;
                 evt.memory_type = element->memory_type;
-                push_element<magik_event_header_t>(ctx.cqs_streams.event.write, &evt);
+                push_element<magik_event_header_t>(ctx->cqs_streams.event.write, &evt);
 
-                ctx.mgr_convert_render_framebuffer = true;
+                ctx->pending.convert_render_framebuffer = true;
             }
         ),
 
         command<MAGIK_COMMAND_CLEAR_INTRINSIC_SPECTRAL_IRRADIANCE_FRAMEBUFFER, MAGIK_MUTATING>
         (
-            [](command_context_t ctx, const magik_command_clear_intrinsic_spectral_irradiance_framebuffer_t& cmd)
+            [](magik_render_manager_t ctx, const magik_command_clear_intrinsic_spectral_irradiance_framebuffer_t& cmd)
             {
-                raise_update_policy(ctx.wavefront_update_policy, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
+                raise_update_policy(ctx->pending.wavefront, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
             }
         ),
 
@@ -276,17 +282,17 @@ namespace magik
         // ##########################
         command<MAGIK_COMMAND_SET_STATE_RENDER, MAGIK_MUTATING>
         (
-            [](command_context_t ctx, const magik_command_set_state_render_t& cmd)
+            [](magik_render_manager_t ctx, const magik_command_set_state_render_t& cmd)
             {
-                ctx.activity_type = MAGIK_RENDERING;
+                ctx->activity.type = MAGIK_RENDERING;
             }
         ),
 
         command<MAGIK_COMMAND_SET_STATE_PAUSE, MAGIK_MUTATING>
         (
-            [](command_context_t ctx, const magik_command_set_state_pause_t& cmd)
+            [](magik_render_manager_t ctx, const magik_command_set_state_pause_t& cmd)
             {
-                ctx.activity_type = MAGIK_USER_PAUSE;
+                ctx->activity.type = MAGIK_USER_PAUSE;
             }
         ),
 
@@ -297,110 +303,110 @@ namespace magik
         // ###############################################
         command<MAGIK_COMMAND_SET_METRIC, MAGIK_MUTATING>
         (
-            [](command_context_t ctx, const magik_command_set_metric_t& cmd)
+            [](magik_render_manager_t ctx, const magik_command_set_metric_t& cmd)
             {
-                raise_update_policy(ctx.wavefront_update_policy, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
-                ctx.stage.relativity_settings.metric_type = cmd.metric_type;
+                raise_update_policy(ctx->pending.wavefront, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
+                ctx->stage.relativity_settings.metric_type = cmd.metric_type;
             }
         ),
 
         command<MAGIK_COMMAND_SET_ABSOLUTE_ERROR_TOLERANCE, MAGIK_MUTATING>
         (
-            [](command_context_t ctx, const magik_command_set_absolute_error_tolerance_t& cmd)
+            [](magik_render_manager_t ctx, const magik_command_set_absolute_error_tolerance_t& cmd)
             {
                 if(cmd.absolute_error_tolerance <= 0.0f) { warning(ctx, cmd.header, MAGIK_RESULT_INVALID_VALUE_RANGE); return; }
-                raise_update_policy(ctx.wavefront_update_policy, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
-                ctx.stage.relativity_settings.integrator_absolute_error_tolerance = cmd.absolute_error_tolerance;
+                raise_update_policy(ctx->pending.wavefront, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
+                ctx->stage.relativity_settings.integrator_absolute_error_tolerance = cmd.absolute_error_tolerance;
             }
         ),
 
         command<MAGIK_COMMAND_SET_RELATIVE_ERROR_TOLERANCE, MAGIK_MUTATING>
         (
-            [](command_context_t ctx, const magik_command_set_relative_error_tolerance_t& cmd)
+            [](magik_render_manager_t ctx, const magik_command_set_relative_error_tolerance_t& cmd)
             {
                 if(cmd.relative_error_tolerance<= 0.0f) { warning(ctx, cmd.header, MAGIK_RESULT_INVALID_VALUE_RANGE); return; }
-                raise_update_policy(ctx.wavefront_update_policy, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
-                ctx.stage.relativity_settings.integrator_relative_error_tolerance = cmd.relative_error_tolerance;
+                raise_update_policy(ctx->pending.wavefront, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
+                ctx->stage.relativity_settings.integrator_relative_error_tolerance = cmd.relative_error_tolerance;
             }
         ),
 
         command<MAGIK_COMMAND_SET_MAX_SUBSTEPS, MAGIK_MUTATING>
         (
-            [](command_context_t ctx, const magik_command_set_max_substeps_t& cmd)
+            [](magik_render_manager_t ctx, const magik_command_set_max_substeps_t& cmd)
             {
                 if(cmd.max_substeps < 2) { warning(ctx, cmd.header, MAGIK_RESULT_INSUFFICIENT_SUBSTEPS); return; }
-                raise_update_policy(ctx.wavefront_update_policy, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
-                ctx.stage.relativity_settings.n_integrator_max_substep = cmd.max_substeps;
+                raise_update_policy(ctx->pending.wavefront, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
+                ctx->stage.relativity_settings.n_integrator_max_substep = cmd.max_substeps;
             }
         ),
 
         command<MAGIK_COMMAND_SET_OBSERVER_LOCAL_PROPER_VELOCITY, MAGIK_MUTATING>
         (
-            [](command_context_t ctx, const magik_command_set_observer_local_proper_velocity_t& cmd)
+            [](magik_render_manager_t ctx, const magik_command_set_observer_local_proper_velocity_t& cmd)
             {
                 if(isnan(cmd.velocity_x*cmd.velocity_y*cmd.velocity_z) || isinf(cmd.velocity_x*cmd.velocity_y*cmd.velocity_z)) {warning(ctx, cmd.header, MAGIK_RESULT_INVALID_VALUE_RANGE); return;}
-                raise_update_policy(ctx.wavefront_update_policy, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
-                ctx.stage.relativity_settings.observer_local_proper_velocity = vec3f{cmd.velocity_x, cmd.velocity_y, cmd.velocity_z};
+                raise_update_policy(ctx->pending.wavefront, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
+                ctx->stage.relativity_settings.observer_local_proper_velocity = vec3f{cmd.velocity_x, cmd.velocity_y, cmd.velocity_z};
             }
         ),
 
         command<MAGIK_COMMAND_SET_CELESTIAL_SPHERE_RADIUS, MAGIK_MUTATING>
         (
-            [](command_context_t ctx, const magik_command_set_celestial_sphere_radius_t& cmd)
+            [](magik_render_manager_t ctx, const magik_command_set_celestial_sphere_radius_t& cmd)
             {
                 if(isnan(cmd.celestial_sphere_radius) || isinf(cmd.celestial_sphere_radius) || cmd.celestial_sphere_radius < 0.0f) {warning(ctx, cmd.header, MAGIK_RESULT_INVALID_VALUE_RANGE); return;}
-                raise_update_policy(ctx.wavefront_update_policy, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
-                ctx.stage.relativity_settings.celestial_sphere_radius = cmd.celestial_sphere_radius;
+                raise_update_policy(ctx->pending.wavefront, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
+                ctx->stage.relativity_settings.celestial_sphere_radius = cmd.celestial_sphere_radius;
             }
         ),
 
         command<MAGIK_COMMAND_SET_SCHWARZSCHILD_EVENT_HORIZON_SCALAR, MAGIK_MUTATING>
         (
-            [](command_context_t ctx, const magik_command_set_schwarzschild_event_horizon_scalar_t& cmd)
+            [](magik_render_manager_t ctx, const magik_command_set_schwarzschild_event_horizon_scalar_t& cmd)
             {
                 if(isnan(cmd.scalar) || isinf(cmd.scalar) || cmd.scalar < 1.0f) {warning(ctx, cmd.header, MAGIK_RESULT_INVALID_VALUE_RANGE); return;}
-                raise_update_policy(ctx.wavefront_update_policy, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
-                ctx.stage.relativity_settings.schwarzschild_event_horizon_scalar = cmd.scalar;
+                raise_update_policy(ctx->pending.wavefront, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
+                ctx->stage.relativity_settings.schwarzschild_event_horizon_scalar = cmd.scalar;
             }
         ),
 
         command<MAGIK_COMMAND_SET_SCHWARZSCHILD_MASS_PARAMETER, MAGIK_MUTATING>
         (
-            [](command_context_t ctx, const magik_command_set_schwarzschild_mass_parameter_t& cmd)
+            [](magik_render_manager_t ctx, const magik_command_set_schwarzschild_mass_parameter_t& cmd)
             {
                 if(isnan(cmd.mass_parameter) || isinf(cmd.mass_parameter)) {return warning(ctx, cmd.header, MAGIK_RESULT_INVALID_VALUE_RANGE); return;}
-                raise_update_policy(ctx.wavefront_update_policy, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
-                ctx.stage.relativity_settings.schwarzschild_mass_parameter = cmd.mass_parameter;
+                raise_update_policy(ctx->pending.wavefront, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
+                ctx->stage.relativity_settings.schwarzschild_mass_parameter = cmd.mass_parameter;
             }
         ),
 
         command<MAGIK_COMMAND_SET_KERR_EVENT_HORIZON_SCALAR, MAGIK_MUTATING>
         (
-            [](command_context_t ctx, const magik_command_set_kerr_event_horizon_scalar_t& cmd)
+            [](magik_render_manager_t ctx, const magik_command_set_kerr_event_horizon_scalar_t& cmd)
             {
                 if(isnan(cmd.scalar) || isinf(cmd.scalar) || cmd.scalar < 1.0f) {return warning(ctx, cmd.header, MAGIK_RESULT_INVALID_VALUE_RANGE); return;}
-                raise_update_policy(ctx.wavefront_update_policy, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
-                ctx.stage.relativity_settings.kerr_event_horizon_scalar = cmd.scalar;
+                raise_update_policy(ctx->pending.wavefront, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
+                ctx->stage.relativity_settings.kerr_event_horizon_scalar = cmd.scalar;
             }
         ),
 
         command<MAGIK_COMMAND_SET_KERR_MASS_PARAMETER, MAGIK_MUTATING>
         (
-            [](command_context_t ctx, const magik_command_set_kerr_mass_parameter_t& cmd)
+            [](magik_render_manager_t ctx, const magik_command_set_kerr_mass_parameter_t& cmd)
             {
                 if(isnan(cmd.mass_parameter) || isinf(cmd.mass_parameter) || (cmd.mass_parameter < 0.0f)) {return warning(ctx, cmd.header, MAGIK_RESULT_INVALID_VALUE_RANGE); return;}
-                raise_update_policy(ctx.wavefront_update_policy, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
-                ctx.stage.relativity_settings.kerr_mass_parameter = cmd.mass_parameter;
+                raise_update_policy(ctx->pending.wavefront, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
+                ctx->stage.relativity_settings.kerr_mass_parameter = cmd.mass_parameter;
             }
         ),
 
         command<MAGIK_COMMAND_SET_KERR_DIMENSIONLESS_SPIN_PARAMETER, MAGIK_MUTATING>
         (
-            [](command_context_t ctx, const magik_command_set_kerr_dimensionless_spin_parameter_t& cmd)
+            [](magik_render_manager_t ctx, const magik_command_set_kerr_dimensionless_spin_parameter_t& cmd)
             {
                 if(isnan(cmd.dimensionless_spin_parameter) || isinf(cmd.dimensionless_spin_parameter)) {return warning(ctx, cmd.header, MAGIK_RESULT_INVALID_VALUE_RANGE); return;}
-                raise_update_policy(ctx.wavefront_update_policy, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
-                ctx.stage.relativity_settings.kerr_dimensionless_spin_parameter = cmd.dimensionless_spin_parameter;
+                raise_update_policy(ctx->pending.wavefront, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
+                ctx->stage.relativity_settings.kerr_dimensionless_spin_parameter = cmd.dimensionless_spin_parameter;
             }
         ),
 
@@ -411,7 +417,7 @@ namespace magik
         // ###########################################
         command<MAGIK_COMMAND_SET_ACTIVE_CAMERA, MAGIK_MUTATING>
         (
-            [](command_context_t ctx, const magik_command_set_active_camera_t& cmd)
+            [](magik_render_manager_t ctx, const magik_command_set_active_camera_t& cmd)
             {
 
             }
@@ -419,38 +425,38 @@ namespace magik
 
         command<MAGIK_COMMAND_SET_CAMERA_POSITION, MAGIK_MUTATING>
         (
-            [](command_context_t ctx, const magik_command_set_camera_position_t& cmd)
+            [](magik_render_manager_t ctx, const magik_command_set_camera_position_t& cmd)
             {
                 vec3f p = vec3f{cmd.position_x, cmd.position_y, cmd.position_z};
                 if(isnan(p.length2()) || isinf(p.length2())) {return warning(ctx, cmd.header, MAGIK_RESULT_INVALID_VALUE_RANGE); return;}
-                raise_update_policy(ctx.wavefront_update_policy, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
-                ctx.stage.optical_system_settings.position = p;
+                raise_update_policy(ctx->pending.wavefront, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
+                ctx->stage.optical_system_settings.position = p;
             }
         ),
 
         command<MAGIK_COMMAND_SET_CAMERA_ORIENTATION, MAGIK_MUTATING>
         (
-            [](command_context_t ctx, const magik_command_set_camera_orientation_t& cmd)
+            [](magik_render_manager_t ctx, const magik_command_set_camera_orientation_t& cmd)
             {
                 if(isnan(cmd.rotation_x*cmd.rotation_y*cmd.rotation_z) || isinf(cmd.rotation_x*cmd.rotation_y*cmd.rotation_z)) {return warning(ctx, cmd.header, MAGIK_RESULT_INVALID_VALUE_RANGE); return;}
                 mat3f m;
                 m.make_identity();
                 m = m.rotate(cmd.rotation_z, cmd.rotation_y, cmd.rotation_x);
-                raise_update_policy(ctx.wavefront_update_policy, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
-                ctx.stage.optical_system_settings.orientation = m;
+                raise_update_policy(ctx->pending.wavefront, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
+                ctx->stage.optical_system_settings.orientation = m;
             }
         ),
 
         command<MAGIK_COMMAND_SET_CAMERA_RESOLUTION, MAGIK_MUTATING>
         (
-            [](command_context_t ctx, const magik_command_set_camera_resolution_t& cmd)
+            [](magik_render_manager_t ctx, const magik_command_set_camera_resolution_t& cmd)
             {
                 uint32_t x_ = cmd.x_resolution, y_ = cmd.y_resolution;
                 if(isnan(x_*y_) || isinf(x_*y_) || (x_ <= 2) || (y_ <= 2)) {return warning(ctx, cmd.header, MAGIK_RESULT_INVALID_VALUE_RANGE); return;}
-                raise_update_policy(ctx.wavefront_update_policy, MAGIK_WAVEFRONT_UPDATE_POLICY_REALLOC);
-                raise_update_policy(ctx.render_framebuffer_update_policy, MAGIK_FRAMEBUFFER_UPDATE_POLICY_REALLOC_RENDERBUFFER);
-                ctx.stage.optical_system_settings.x_resolution = x_;
-                ctx.stage.optical_system_settings.y_resolution = y_;
+                raise_update_policy(ctx->pending.wavefront, MAGIK_WAVEFRONT_UPDATE_POLICY_REALLOC);
+                raise_update_policy(ctx->pending.framebuffer, MAGIK_FRAMEBUFFER_UPDATE_POLICY_REALLOC_RENDERBUFFER);
+                ctx->stage.optical_system_settings.x_resolution = x_;
+                ctx->stage.optical_system_settings.y_resolution = y_;
             }
         ),
 
@@ -461,185 +467,185 @@ namespace magik
         // ##########################################
         command<MAGIK_COMMAND_SET_N_INTRINSIC_SPECTRAL_IRRADIANCE_BIN, MAGIK_MUTATING>
         (
-            [](command_context_t ctx, const magik_command_set_n_intrinsic_spectral_irradiance_bin_t& cmd)
+            [](magik_render_manager_t ctx, const magik_command_set_n_intrinsic_spectral_irradiance_bin_t& cmd)
             {
                 if(isnan(cmd.n_isi_bin) || isinf(cmd.n_isi_bin) || (cmd.n_isi_bin > 64) || (cmd.n_isi_bin == 0)) {return warning(ctx, cmd.header, MAGIK_RESULT_INVALID_VALUE_RANGE); return;}
-                raise_update_policy(ctx.wavefront_update_policy, MAGIK_WAVEFRONT_UPDATE_POLICY_REALLOC);
-                raise_update_policy(ctx.color_pipeline_update_policy, MAGIK_COLOR_PIPELINE_UPDATE_POLICY_STRICT);
-                ctx.stage.color_settings.n_isi_bin = cmd.n_isi_bin;
+                raise_update_policy(ctx->pending.wavefront, MAGIK_WAVEFRONT_UPDATE_POLICY_REALLOC);
+                raise_update_policy(ctx->pending.color_pipeline, MAGIK_COLOR_PIPELINE_UPDATE_POLICY_STRICT);
+                ctx->stage.color_settings.n_isi_bin = cmd.n_isi_bin;
             }
         ),
 
         command<MAGIK_COMMAND_SET_SAMPLE_DOMAIN_WAVELENGTH_RANGE_NM, MAGIK_MUTATING>
         (
-            [](command_context_t ctx, const magik_command_set_sample_domain_wavelength_range_nm_t& cmd)
+            [](magik_render_manager_t ctx, const magik_command_set_sample_domain_wavelength_range_nm_t& cmd)
             {
                 if(isnan(cmd.maximum_wavelength_nm) || isinf(cmd.maximum_wavelength_nm) || isnan(cmd.minimum_wavelength_nm) || isinf(cmd.minimum_wavelength_nm) || (cmd.maximum_wavelength_nm <= cmd.minimum_wavelength_nm) || (cmd.maximum_wavelength_nm <= 0.0f) || (cmd.minimum_wavelength_nm <= 0.0f))
                 {
                     return warning(ctx, cmd.header, MAGIK_RESULT_INVALID_VALUE_RANGE); return;
                 }
 
-                raise_update_policy(ctx.wavefront_update_policy, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
-                raise_update_policy(ctx.color_pipeline_update_policy, MAGIK_COLOR_PIPELINE_UPDATE_POLICY_STRICT);
-                ctx.stage.color_settings.isi_max_wavelength_nm = cmd.maximum_wavelength_nm;
-                ctx.stage.color_settings.isi_min_wavelength_nm = cmd.minimum_wavelength_nm;
+                raise_update_policy(ctx->pending.wavefront, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
+                raise_update_policy(ctx->pending.color_pipeline, MAGIK_COLOR_PIPELINE_UPDATE_POLICY_STRICT);
+                ctx->stage.color_settings.isi_max_wavelength_nm = cmd.maximum_wavelength_nm;
+                ctx->stage.color_settings.isi_min_wavelength_nm = cmd.minimum_wavelength_nm;
             }
         ),
 
         command<MAGIK_COMMAND_SET_REDISTRIBUTION_STANDARD_DEVIATION_NM, MAGIK_MUTATING>
         (
-            [](command_context_t ctx, const magik_command_set_redistribution_standard_deviation_nm_t& cmd)
+            [](magik_render_manager_t ctx, const magik_command_set_redistribution_standard_deviation_nm_t& cmd)
             {
                 if(isnan(cmd.standard_deviation_nm) || isinf(cmd.standard_deviation_nm) || (cmd.standard_deviation_nm < 0.0f)) {return warning(ctx, cmd.header, MAGIK_RESULT_INVALID_VALUE_RANGE); return;}
-                raise_update_policy(ctx.wavefront_update_policy, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
-                ctx.stage.color_settings.redistribution_standard_deviation_nm = cmd.standard_deviation_nm;
+                raise_update_policy(ctx->pending.wavefront, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
+                ctx->stage.color_settings.redistribution_standard_deviation_nm = cmd.standard_deviation_nm;
             }
         ),
 
         command<MAGIK_COMMAND_SET_COLOR_MATCHING_FUNCTION, MAGIK_MUTATING>
         (
-            [](command_context_t ctx, const magik_command_set_color_matching_function_t& cmd)
+            [](magik_render_manager_t ctx, const magik_command_set_color_matching_function_t& cmd)
             {
-                raise_update_policy(ctx.wavefront_update_policy, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
-                raise_update_policy(ctx.color_pipeline_update_policy, MAGIK_COLOR_PIPELINE_UPDATE_POLICY_STRICT);
-                ctx.stage.color_settings.cmf_type = cmd.cmf_type;
+                raise_update_policy(ctx->pending.wavefront, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
+                raise_update_policy(ctx->pending.color_pipeline, MAGIK_COLOR_PIPELINE_UPDATE_POLICY_STRICT);
+                ctx->stage.color_settings.cmf_type = cmd.cmf_type;
             }
         ),
 
         command<MAGIK_COMMAND_SET_SCENE_COLORSPACE, MAGIK_MUTATING>
         (
-            [](command_context_t ctx, const magik_command_set_scene_colorspace_t& cmd)
+            [](magik_render_manager_t ctx, const magik_command_set_scene_colorspace_t& cmd)
             {
-                raise_update_policy(ctx.wavefront_update_policy, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
-                raise_update_policy(ctx.color_pipeline_update_policy, MAGIK_COLOR_PIPELINE_UPDATE_POLICY_STRICT);
-                ctx.stage.color_settings.scene_colorspace_type = cmd.scene_colorspace;
+                raise_update_policy(ctx->pending.wavefront, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
+                raise_update_policy(ctx->pending.color_pipeline, MAGIK_COLOR_PIPELINE_UPDATE_POLICY_STRICT);
+                ctx->stage.color_settings.scene_colorspace_type = cmd.scene_colorspace;
             }
         ),
 
         command<MAGIK_COMMAND_SET_VIEW_TRANSFORM, MAGIK_MUTATING>
         (
-            [](command_context_t ctx, const magik_command_set_view_transform_t& cmd)
+            [](magik_render_manager_t ctx, const magik_command_set_view_transform_t& cmd)
             {
-                raise_update_policy(ctx.color_pipeline_update_policy, MAGIK_COLOR_PIPELINE_UPDATE_POLICY_RELAXED);
-                ctx.stage.color_settings.view_transform_type = cmd.view_transform;
+                raise_update_policy(ctx->pending.color_pipeline, MAGIK_COLOR_PIPELINE_UPDATE_POLICY_RELAXED);
+                ctx->stage.color_settings.view_transform_type = cmd.view_transform;
             }
         ),
 
         command<MAGIK_COMMAND_SET_DISPLAY_COLORSPACE, MAGIK_MUTATING>
         (
-            [](command_context_t ctx, const magik_command_set_display_colorspace_t& cmd)
+            [](magik_render_manager_t ctx, const magik_command_set_display_colorspace_t& cmd)
             {
-                raise_update_policy(ctx.color_pipeline_update_policy, MAGIK_COLOR_PIPELINE_UPDATE_POLICY_RELAXED);
-                ctx.stage.color_settings.display_colorspace_type = cmd.display_colorspace;
+                raise_update_policy(ctx->pending.color_pipeline, MAGIK_COLOR_PIPELINE_UPDATE_POLICY_RELAXED);
+                ctx->stage.color_settings.display_colorspace_type = cmd.display_colorspace;
             }
         ),
 
         command<MAGIK_COMMAND_SET_OUTPUT_FORMAT, MAGIK_MUTATING>
         (
-            [](command_context_t ctx, const magik_command_set_output_format_t& cmd)
+            [](magik_render_manager_t ctx, const magik_command_set_output_format_t& cmd)
             {
-                raise_update_policy(ctx.color_pipeline_update_policy, MAGIK_COLOR_PIPELINE_UPDATE_POLICY_RELAXED);
-                ctx.stage.color_settings.output_format = cmd.output_format;
+                raise_update_policy(ctx->pending.color_pipeline, MAGIK_COLOR_PIPELINE_UPDATE_POLICY_RELAXED);
+                ctx->stage.color_settings.output_format = cmd.output_format;
             }
         ),
 
         command<MAGIK_COMMAND_SET_WHITE_BALANCE_WHITE_POINT, MAGIK_MUTATING>
         (
-            [](command_context_t ctx, const magik_command_set_white_balance_white_point_t& cmd)
+            [](magik_render_manager_t ctx, const magik_command_set_white_balance_white_point_t& cmd)
             {
                 if(isnan(cmd.white_point_kelvin) || isinf(cmd.white_point_kelvin)) {return warning(ctx, cmd.header, MAGIK_RESULT_INVALID_VALUE_RANGE); return;}
-                raise_update_policy(ctx.wavefront_update_policy, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
-                raise_update_policy(ctx.color_pipeline_update_policy, MAGIK_COLOR_PIPELINE_UPDATE_POLICY_STRICT);
-                ctx.stage.color_settings.white_point = cmd.white_point_kelvin;
+                raise_update_policy(ctx->pending.wavefront, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
+                raise_update_policy(ctx->pending.color_pipeline, MAGIK_COLOR_PIPELINE_UPDATE_POLICY_STRICT);
+                ctx->stage.color_settings.white_point = cmd.white_point_kelvin;
             }
         ),
 
         command<MAGIK_COMMAND_SET_WHITE_BALANCE_TINT, MAGIK_MUTATING>
         (
-            [](command_context_t ctx, const magik_command_set_white_balance_tint_t& cmd)
+            [](magik_render_manager_t ctx, const magik_command_set_white_balance_tint_t& cmd)
             {
                 if(isnan(cmd.tint) || isinf(cmd.tint)) {return warning(ctx, cmd.header, MAGIK_RESULT_INVALID_VALUE_RANGE); return;}
-                raise_update_policy(ctx.wavefront_update_policy, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
-                raise_update_policy(ctx.color_pipeline_update_policy, MAGIK_COLOR_PIPELINE_UPDATE_POLICY_STRICT);
-                ctx.stage.color_settings.tint = cmd.tint;
+                raise_update_policy(ctx->pending.wavefront, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
+                raise_update_policy(ctx->pending.color_pipeline, MAGIK_COLOR_PIPELINE_UPDATE_POLICY_STRICT);
+                ctx->stage.color_settings.tint = cmd.tint;
             }
         ),
 
         command<MAGIK_COMMAND_SET_VIEW_TRANSFORM_REINHARD_EXTENDED_WHITE_LUMINANCE, MAGIK_MUTATING>
         (
-            [](command_context_t ctx, const magik_command_set_view_transform_reinhard_extended_white_luminance_t& cmd)
+            [](magik_render_manager_t ctx, const magik_command_set_view_transform_reinhard_extended_white_luminance_t& cmd)
             {
                 if(isnan(cmd.white_luminance) || isinf(cmd.white_luminance)) {return warning(ctx, cmd.header, MAGIK_RESULT_INVALID_VALUE_RANGE); return;}
-                raise_update_policy(ctx.color_pipeline_update_policy, MAGIK_COLOR_PIPELINE_UPDATE_POLICY_RELAXED);
-                ctx.stage.color_settings.vt_reinhard_extended_white_luminance = cmd.white_luminance;
+                raise_update_policy(ctx->pending.color_pipeline, MAGIK_COLOR_PIPELINE_UPDATE_POLICY_RELAXED);
+                ctx->stage.color_settings.vt_reinhard_extended_white_luminance = cmd.white_luminance;
             }
         ),
 
         command<MAGIK_COMMAND_SET_VIEW_TRANSFORM_KHRONOS_PBR_NEUTRAL_START_COMPRESSION, MAGIK_MUTATING>
         (
-            [](command_context_t ctx, const magik_command_set_view_transform_khronos_pbr_neutral_start_compression_t& cmd)
+            [](magik_render_manager_t ctx, const magik_command_set_view_transform_khronos_pbr_neutral_start_compression_t& cmd)
             {
                 if(isnan(cmd.start_compression) || isinf(cmd.start_compression)) {return warning(ctx, cmd.header, MAGIK_RESULT_INVALID_VALUE_RANGE); return;}
-                raise_update_policy(ctx.color_pipeline_update_policy, MAGIK_COLOR_PIPELINE_UPDATE_POLICY_RELAXED);
-                ctx.stage.color_settings.vt_khronos_pbr_neutral_start_compression = cmd.start_compression;
+                raise_update_policy(ctx->pending.color_pipeline, MAGIK_COLOR_PIPELINE_UPDATE_POLICY_RELAXED);
+                ctx->stage.color_settings.vt_khronos_pbr_neutral_start_compression = cmd.start_compression;
             }
         ),
 
         command<MAGIK_COMMAND_SET_VIEW_TRANSFORM_KHRONOS_PBR_NEUTRAL_DESATURATION, MAGIK_MUTATING>
         (
-            [](command_context_t ctx, const magik_command_set_view_transform_khronos_pbr_neutral_desaturation_t& cmd)
+            [](magik_render_manager_t ctx, const magik_command_set_view_transform_khronos_pbr_neutral_desaturation_t& cmd)
             {
                 if(isnan(cmd.desaturation) || isinf(cmd.desaturation)) {return warning(ctx, cmd.header, MAGIK_RESULT_INVALID_VALUE_RANGE); return;}
-                raise_update_policy(ctx.color_pipeline_update_policy, MAGIK_COLOR_PIPELINE_UPDATE_POLICY_RELAXED);
-                ctx.stage.color_settings.vt_khronos_pbr_neutral_desaturation = cmd.desaturation;
+                raise_update_policy(ctx->pending.color_pipeline, MAGIK_COLOR_PIPELINE_UPDATE_POLICY_RELAXED);
+                ctx->stage.color_settings.vt_khronos_pbr_neutral_desaturation = cmd.desaturation;
             }
         ),
 
         command<MAGIK_COMMAND_SET_VIEW_TRANSFORM_GT7_MODE, MAGIK_MUTATING>
         (
-            [](command_context_t ctx, const magik_command_set_view_transform_gt7_mode_t& cmd)
+            [](magik_render_manager_t ctx, const magik_command_set_view_transform_gt7_mode_t& cmd)
             {
-                raise_update_policy(ctx.color_pipeline_update_policy, MAGIK_COLOR_PIPELINE_UPDATE_POLICY_RELAXED);
-                ctx.stage.color_settings.vt_gt7_mode = cmd.mode;
+                raise_update_policy(ctx->pending.color_pipeline, MAGIK_COLOR_PIPELINE_UPDATE_POLICY_RELAXED);
+                ctx->stage.color_settings.vt_gt7_mode = cmd.mode;
             }
         ),
 
         command<MAGIK_COMMAND_SET_VIEW_TRANSFORM_GT7_SDR_PAPER_WHITE_BALANCE, MAGIK_MUTATING>
         (
-            [](command_context_t ctx, const magik_command_set_view_transform_gt7_sdr_paper_white_balance_t& cmd)
+            [](magik_render_manager_t ctx, const magik_command_set_view_transform_gt7_sdr_paper_white_balance_t& cmd)
             {
                 if(isnan(cmd.sdr_paper_white_balance) || isinf(cmd.sdr_paper_white_balance)) {return warning(ctx, cmd.header, MAGIK_RESULT_INVALID_VALUE_RANGE); return;}
-                raise_update_policy(ctx.color_pipeline_update_policy, MAGIK_COLOR_PIPELINE_UPDATE_POLICY_RELAXED);
-                ctx.stage.color_settings.vt_gt7_sdr_paper_white = cmd.sdr_paper_white_balance;
+                raise_update_policy(ctx->pending.color_pipeline, MAGIK_COLOR_PIPELINE_UPDATE_POLICY_RELAXED);
+                ctx->stage.color_settings.vt_gt7_sdr_paper_white = cmd.sdr_paper_white_balance;
             }
         ),
 
         command<MAGIK_COMMAND_SET_VIEW_TRANSFORM_GT7_REFERENCE_LUMINANCE, MAGIK_MUTATING>
         (
-            [](command_context_t ctx, const magik_command_set_view_transform_gt7_reference_luminance_t& cmd)
+            [](magik_render_manager_t ctx, const magik_command_set_view_transform_gt7_reference_luminance_t& cmd)
             {
                 if(isnan(cmd.reference_luminance) || isinf(cmd.reference_luminance)) {return warning(ctx, cmd.header, MAGIK_RESULT_INVALID_VALUE_RANGE); return;}
-                raise_update_policy(ctx.color_pipeline_update_policy, MAGIK_COLOR_PIPELINE_UPDATE_POLICY_RELAXED);
-                ctx.stage.color_settings.vt_gt7_reference_luminance = cmd.reference_luminance;
+                raise_update_policy(ctx->pending.color_pipeline, MAGIK_COLOR_PIPELINE_UPDATE_POLICY_RELAXED);
+                ctx->stage.color_settings.vt_gt7_reference_luminance = cmd.reference_luminance;
             }
         ),
 
         command<MAGIK_COMMAND_SET_VIEW_TRANSFORM_GT7_JZAZBZ_EXPONENT_SCALE_FACTOR, MAGIK_MUTATING>
         (
-            [](command_context_t ctx, const magik_command_set_view_transform_gt7_jzazbz_exponent_scale_factor_t& cmd)
+            [](magik_render_manager_t ctx, const magik_command_set_view_transform_gt7_jzazbz_exponent_scale_factor_t& cmd)
             {
                 if(isnan(cmd.jzazbz_exponent_scale_factor) || isinf(cmd.jzazbz_exponent_scale_factor) || (cmd.jzazbz_exponent_scale_factor < 1.0f)) {return warning(ctx, cmd.header, MAGIK_RESULT_INVALID_VALUE_RANGE); return;}
-                raise_update_policy(ctx.color_pipeline_update_policy, MAGIK_COLOR_PIPELINE_UPDATE_POLICY_RELAXED);
-                ctx.stage.color_settings.vt_gt7_jzazbz_exponent_scale_factor = cmd.jzazbz_exponent_scale_factor;
+                raise_update_policy(ctx->pending.color_pipeline, MAGIK_COLOR_PIPELINE_UPDATE_POLICY_RELAXED);
+                ctx->stage.color_settings.vt_gt7_jzazbz_exponent_scale_factor = cmd.jzazbz_exponent_scale_factor;
             }
         ),
 
         command<MAGIK_COMMAND_SET_VIEW_TRANSFORM_AGX_LOOK, MAGIK_MUTATING>
         (
-            [](command_context_t ctx, const magik_command_set_view_transform_agx_look_t& cmd)
+            [](magik_render_manager_t ctx, const magik_command_set_view_transform_agx_look_t& cmd)
             {
-                raise_update_policy(ctx.color_pipeline_update_policy, MAGIK_COLOR_PIPELINE_UPDATE_POLICY_RELAXED);
-                ctx.stage.color_settings.vt_agx_look = cmd.look;
+                raise_update_policy(ctx->pending.color_pipeline, MAGIK_COLOR_PIPELINE_UPDATE_POLICY_RELAXED);
+                ctx->stage.color_settings.vt_agx_look = cmd.look;
             }
         ),
 
@@ -650,81 +656,81 @@ namespace magik
         // ###########################################
         command<MAGIK_COMMAND_SET_N_GEODESIC_STEP_LIMIT, MAGIK_MUTATING>
         (
-            [](command_context_t ctx, const magik_command_set_n_geodesic_step_limit_t& cmd)
+            [](magik_render_manager_t ctx, const magik_command_set_n_geodesic_step_limit_t& cmd)
             {
-                raise_update_policy(ctx.wavefront_update_policy, MAGIK_WAVEFRONT_UPDATE_POLICY_REALLOC);
-                ctx.stage.render_settings.n_geodesic_step_limit = cmd.n_geodesic_step_limit;
+                raise_update_policy(ctx->pending.wavefront, MAGIK_WAVEFRONT_UPDATE_POLICY_REALLOC);
+                ctx->stage.render_settings.n_geodesic_step_limit = cmd.n_geodesic_step_limit;
             }
         ),
 
         command<MAGIK_COMMAND_SET_N_REFLECTED_LIMIT, MAGIK_MUTATING>
         (
-            [](command_context_t ctx, const magik_command_set_n_reflected_limit_t& cmd)
+            [](magik_render_manager_t ctx, const magik_command_set_n_reflected_limit_t& cmd)
             {
-                raise_update_policy(ctx.wavefront_update_policy, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
-                ctx.stage.render_settings.n_reflected_limit = cmd.n_reflected_limit;
+                raise_update_policy(ctx->pending.wavefront, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
+                ctx->stage.render_settings.n_reflected_limit = cmd.n_reflected_limit;
             }
         ),
 
         command<MAGIK_COMMAND_SET_X_SAMPLE_MIN_MAX, MAGIK_MUTATING>
         (
-            [](command_context_t ctx, const magik_command_set_x_sample_min_max_t& cmd)
+            [](magik_render_manager_t ctx, const magik_command_set_x_sample_min_max_t& cmd)
             {
-                raise_update_policy(ctx.wavefront_update_policy, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
+                raise_update_policy(ctx->pending.wavefront, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
                 if(cmd.max < cmd.min) {warning(ctx, cmd.header, MAGIK_RESULT_INVALID_VALUE_RANGE); return; }
-                ctx.stage.render_settings.x_sample_max = cmd.max;
-                ctx.stage.render_settings.x_sample_min = cmd.min;
+                ctx->stage.render_settings.x_sample_max = cmd.max;
+                ctx->stage.render_settings.x_sample_min = cmd.min;
             }
         ),
 
         command<MAGIK_COMMAND_SET_NOISE_THRESHOLD_AND_FLOOR, MAGIK_MUTATING>
         (
-            [](command_context_t ctx, const magik_command_set_noise_threshold_and_floor_t& cmd)
+            [](magik_render_manager_t ctx, const magik_command_set_noise_threshold_and_floor_t& cmd)
             {
-                raise_update_policy(ctx.wavefront_update_policy, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
+                raise_update_policy(ctx->pending.wavefront, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
                 if((cmd.noise_threshold < 0.0f) || (cmd.noise_floor < 0.0f) || (cmd.noise_floor == 0.0f)) {warning(ctx, cmd.header, MAGIK_RESULT_INVALID_VALUE_RANGE); return; }
-                ctx.stage.render_settings.noise_threshold = cmd.noise_threshold;
-                ctx.stage.render_settings.noise_floor = cmd.noise_floor;
+                ctx->stage.render_settings.noise_threshold = cmd.noise_threshold;
+                ctx->stage.render_settings.noise_floor = cmd.noise_floor;
             }
         ),
 
         command<MAGIK_COMMAND_SET_RAY_POOL_CAPACITY, MAGIK_MUTATING>
         (
-            [](command_context_t ctx, const magik_command_set_ray_pool_capacity_t& cmd)
+            [](magik_render_manager_t ctx, const magik_command_set_ray_pool_capacity_t& cmd)
             {
-                raise_update_policy(ctx.wavefront_update_policy, MAGIK_WAVEFRONT_UPDATE_POLICY_REALLOC);
+                raise_update_policy(ctx->pending.wavefront, MAGIK_WAVEFRONT_UPDATE_POLICY_REALLOC);
                 if(cmd.capacity == 0 || isnan(cmd.capacity) || isinf(cmd.capacity)) {warning(ctx, cmd.header, MAGIK_RESULT_INVALID_VALUE_RANGE); return; }
-                ctx.stage.render_settings.ray_pool_capacity = cmd.capacity;
+                ctx->stage.render_settings.ray_pool_capacity = cmd.capacity;
             }
         ),
 
         command<MAGIK_COMMAND_SET_REFILL_THRESHOLD, MAGIK_MUTATING>
         (
-            [](command_context_t ctx, const magik_command_set_refill_threshold_t& cmd)
+            [](magik_render_manager_t ctx, const magik_command_set_refill_threshold_t& cmd)
             {
-                raise_update_policy(ctx.wavefront_update_policy, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
+                raise_update_policy(ctx->pending.wavefront, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
                 if(cmd.threshold == 0 || isnan(cmd.threshold) || isinf(cmd.threshold)) {warning(ctx, cmd.header, MAGIK_RESULT_INVALID_VALUE_RANGE); return; }
-                ctx.stage.render_settings.refill_threshold = cmd.threshold;
+                ctx->stage.render_settings.refill_threshold = cmd.threshold;
             }
         ),
 
         command<MAGIK_COMMAND_SET_PROGRESS_TILE_SIZE, MAGIK_MUTATING>
         (
-            [](command_context_t ctx, const magik_command_set_progress_tile_size_t& cmd)
+            [](magik_render_manager_t ctx, const magik_command_set_progress_tile_size_t& cmd)
             {
-                raise_update_policy(ctx.wavefront_update_policy, MAGIK_WAVEFRONT_UPDATE_POLICY_REALLOC);
+                raise_update_policy(ctx->pending.wavefront, MAGIK_WAVEFRONT_UPDATE_POLICY_REALLOC);
                 if(isnan(cmd.progress_tile_size) || isinf(cmd.progress_tile_size) || ((cmd.progress_tile_size != 0) && ((cmd.progress_tile_size & (cmd.progress_tile_size - 1)) != 0))) {warning(ctx, cmd.header, MAGIK_RESULT_INVALID_VALUE_RANGE); return; }
-                ctx.stage.render_settings.progression_tile_size = cmd.progress_tile_size;
+                ctx->stage.render_settings.progression_tile_size = cmd.progress_tile_size;
             }
         ),
 
         command<MAGIK_COMMAND_SET_GLOBAL_SEED, MAGIK_MUTATING>
         (
-            [](command_context_t ctx, const magik_command_set_global_seed_t& cmd)
+            [](magik_render_manager_t ctx, const magik_command_set_global_seed_t& cmd)
             {
-                raise_update_policy(ctx.wavefront_update_policy, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
+                raise_update_policy(ctx->pending.wavefront, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
                 if(isnan(cmd.global_seed) || isinf(cmd.global_seed)) {warning(ctx, cmd.header, MAGIK_RESULT_INVALID_VALUE_RANGE); return; }
-                ctx.stage.render_settings.global_seed = cmd.global_seed;
+                ctx->stage.render_settings.global_seed = cmd.global_seed;
             }
         ),
     });
@@ -794,7 +800,7 @@ namespace magik
         return true;
     }
 
-    static void consume_command_buffer(command_context_t ctx, base_cqs_buffer_t* command_buffer, e_magik_cqs_command_application_types application_type)
+    static void consume_command_buffer(magik_render_manager_t ctx, base_cqs_buffer_t* command_buffer, e_magik_cqs_command_application_types application_type)
     {
         command_element_t cmd_element;
         size_t playhead = 0;
@@ -809,18 +815,19 @@ namespace magik
         }
     }
 
-    void consume_forward_mutating_commands(command_context_t ctx)
+    void consume_forward_mutating_commands(magik_render_manager_t ctx)
     {
-        if(ctx.is_swap_ready) return;
-        consume_command_buffer(ctx, ctx.cqs_streams.command.read, MAGIK_MUTATING);
+        ctx->cqs_streams.is_consume_ready = ctx->cqs_streams.command.is_swap_ready.load(std::memory_order_acquire);
+        if(ctx->cqs_streams.is_consume_ready) return;
+        consume_command_buffer(ctx, ctx->cqs_streams.command.read, MAGIK_MUTATING);
     }
 
-    void consume_forward_observing_commands(command_context_t ctx)
+    void consume_forward_observing_commands(magik_render_manager_t ctx)
     {
-        if(ctx.is_swap_ready) return;
-        consume_command_buffer(ctx, ctx.cqs_streams.command.read, MAGIK_OBSERVING);
-        ctx.cqs_streams.command.read->elements.clear();
-        ctx.cqs_streams.command.is_swap_ready.store(true, std::memory_order_release);
+        if(ctx->cqs_streams.is_consume_ready) return;
+        consume_command_buffer(ctx, ctx->cqs_streams.command.read, MAGIK_OBSERVING);
+        ctx->cqs_streams.command.read->elements.clear();
+        ctx->cqs_streams.command.is_swap_ready.store(true, std::memory_order_release);
     }
 
     bool release_cqs_borrow_registry_element_by_session_handle(cqs_borrow_registry_t& borrow_registry, uint64_t session_handle)
