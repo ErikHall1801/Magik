@@ -29,12 +29,14 @@ namespace magik
         kernel_generate_sort_keys<<<n_block, threads_per_block, 0, user_stream>>>(queue_pool.template get_id_device_ptr<Q>(), queue_pool.template get_live_count_device_ptr<Q>(), queue_pool.d_sort_key_A, n, sentinel, key_op);
         check_cuda_errors(cudaGetLastError());
 
-        uint32_t* d_queue_id = queue_pool.template get_id_device_ptr<Q>();
+        auto& q = static_cast<Q&>(queue_pool);
+        uint32_t* d_queue_id = q.d_id_A;
+
         cub::DoubleBuffer<uint32_t> keys(queue_pool.d_sort_key_A, queue_pool.d_sort_key_B);
-        cub::DoubleBuffer<uint32_t> ids(d_queue_id, queue_pool.d_sort_id);
+        cub::DoubleBuffer<uint32_t> ids(q.d_id_A, q.d_id_B);
 
         check_cuda_errors(cub::DeviceRadixSort::SortPairs(d_scratch, scratch_bytes, keys, ids, static_cast<int>(n), 0, n_key_bits + 1, user_stream));
 
-        if(ids.Current() != d_queue_id) { queue_pool.template swap_id_with_sort_buffer<Q>(); }
+        if(ids.Current() != d_queue_id) { queue_pool.template swap_id_buffers<Q>(); }
     }
 }

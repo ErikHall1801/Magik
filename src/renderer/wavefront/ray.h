@@ -16,7 +16,8 @@ namespace magik
     struct ray_queue_base_t 
     {
         ray_queue_base_header_t* d_header = nullptr;
-        uint32_t* d_id = nullptr;
+        uint32_t* d_id_A = nullptr;
+        uint32_t* d_id_B = nullptr;
     };
 
     struct work_queue_t : ray_queue_base_t {};
@@ -50,7 +51,6 @@ namespace magik
         uint64_t total_size_of_d_header_base = 0;
         uint64_t total_size_of_d_id_base = 0;
 
-        uint32_t* d_sort_id = nullptr;
         uint32_t* d_sort_key_A = nullptr;
         uint32_t* d_sort_key_B = nullptr;
         uint64_t total_size_of_d_sort = 0;
@@ -67,7 +67,7 @@ namespace magik
 
         uint64_t total_bytes_id(const uint64_t n_element) const 
         {
-            return n_queue*align_up(n_element*sizeof(uint32_t), 256);
+            return 2*n_queue*align_up(n_element*sizeof(uint32_t), 256);
         }
 
         uint64_t total_bytes_header() const 
@@ -77,7 +77,7 @@ namespace magik
 
         uint64_t total_bytes_sort(const uint64_t n_element) const
         {
-            return 3*align_up(n_element*sizeof(uint32_t), 256);
+            return 2*align_up(n_element*sizeof(uint32_t), 256);
         }
 
         uint64_t total_bytes(const uint64_t n_element) const 
@@ -96,9 +96,9 @@ namespace magik
 
             uint64_t i = 0;
             ((static_cast<T_queue&>(*this).d_header = d_header_base + i++), ...);
-            ((static_cast<T_queue&>(*this).d_id = static_cast<uint32_t*>(device_arena_push(arena, n_element * sizeof(uint32_t)))), ...);
+            ((static_cast<T_queue&>(*this).d_id_A = static_cast<uint32_t*>(device_arena_push(arena, n_element * sizeof(uint32_t))),
+            static_cast<T_queue&>(*this).d_id_B = static_cast<uint32_t*>(device_arena_push(arena, n_element * sizeof(uint32_t)))), ...);
 
-            d_sort_id = static_cast<uint32_t*>(device_arena_push(arena, n_element * sizeof(uint32_t)));
             d_sort_key_A = static_cast<uint32_t*>(device_arena_push(arena, n_element * sizeof(uint32_t)));
             d_sort_key_B = static_cast<uint32_t*>(device_arena_push(arena, n_element * sizeof(uint32_t)));
         }
@@ -110,7 +110,7 @@ namespace magik
 
         template<typename Q> uint32_t* get_id_device_ptr() const 
         { 
-            return static_cast<const Q&>(*this).d_id; 
+            return static_cast<const Q&>(*this).d_id_A; 
         }
 
         template<typename Q> uint32_t* get_live_count_device_ptr() const
@@ -131,12 +131,13 @@ namespace magik
         template<typename queue_A, typename queue_B> void swap_queues()
         {
             std::swap(static_cast<queue_A&>(*this).d_header, static_cast<queue_B&>(*this).d_header);
-            std::swap(static_cast<queue_A&>(*this).d_id, static_cast<queue_B&>(*this).d_id);
+            std::swap(static_cast<queue_A&>(*this).d_id_A, static_cast<queue_B&>(*this).d_id_A);
+            std::swap(static_cast<queue_A&>(*this).d_id_B, static_cast<queue_B&>(*this).d_id_B);
         }
 
-        template<typename Q> void swap_id_with_sort_buffer()
+        template<typename Q> void swap_id_buffers()
         {
-            std::swap(static_cast<Q&>(*this).d_id, d_sort_id);
+            std::swap(static_cast<Q&>(*this).d_id_A, static_cast<Q&>(*this).d_id_B);
         }
     };
 
