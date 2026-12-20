@@ -8,30 +8,30 @@
 
 namespace magik
 {
-    __global__ static void kernel_generate_work_queue(uint64_t n_element, uint32_t* d_work_queue_id, uint32_t* d_work_queue_live_count)
+    __global__ static void kernel_generate_free_queue(uint64_t n_element, uint32_t* d_free_queue_id, uint32_t* d_free_queue_live_count)
     {
         uint32_t thread_id = blockIdx.x * blockDim.x + threadIdx.x;
-        if(thread_id == 0) { *d_work_queue_live_count = static_cast<uint32_t>(n_element); }
+        if(thread_id == 0) { *d_free_queue_live_count = static_cast<uint32_t>(n_element); }
         if(thread_id >= n_element) return;
-        d_work_queue_id[thread_id] = thread_id;
+        d_free_queue_id[thread_id] = thread_id;
     }
 
-    void launch_kernel_generate_work_queue_async(wavefront_state_t& state, uint32_t wavefront_threads_per_block, cudaStream_t user_stream)
+    void launch_kernel_generate_free_queue_async(wavefront_state_t& state, uint32_t wavefront_threads_per_block, cudaStream_t user_stream)
     {
         auto& queue_pool = state.paths.queue_pool;
         uint32_t n_element = static_cast<uint32_t>(state.paths.ray_pool.n_element_count);
         uint32_t n_block = (n_element + wavefront_threads_per_block - 1) / wavefront_threads_per_block;
 
-        kernel_generate_work_queue<<<n_block, wavefront_threads_per_block, 0, user_stream>>>(n_element, queue_pool.get_id_device_ptr<work_queue_t>(), queue_pool.get_live_count_device_ptr<work_queue_t>());
+        kernel_generate_free_queue<<<n_block, wavefront_threads_per_block, 0, user_stream>>>(n_element, queue_pool.get_id_device_ptr<free_queue_t>(), queue_pool.get_live_count_device_ptr<free_queue_t>());
         check_cuda_errors(cudaGetLastError());
     }
 
-    struct kernel_assign_from_work_queue_t
+    struct kernel_assign_from_free_queue_t
     {
         uint32_t* d_complete_queue_id;
         uint32_t* d_complete_queue_count;
-        uint32_t* d_work_queue_id;
-        uint32_t* d_work_queue_count;
+        uint32_t* d_free_queue_id;
+        uint32_t* d_free_queue_count;
         uint32_t* d_lens_queue_id;
         uint32_t* d_lens_queue_count;
 
@@ -41,16 +41,16 @@ namespace magik
         uint32_t* d_active_pixel;
         unsigned long long* d_n_active;
 
-        __host__ static kernel_assign_from_work_queue_t create(wavefront_state_t& state, render_settings_t& render_settings)
+        __host__ static kernel_assign_from_free_queue_t create(wavefront_state_t& state, render_settings_t& render_settings)
         {
-            kernel_assign_from_work_queue_t r;
+            kernel_assign_from_free_queue_t r;
             auto& ray_pool = state.paths.ray_pool;
             auto& queue_pool = state.paths.queue_pool;
 
             r.d_complete_queue_id = queue_pool.get_id_device_ptr<complete_queue_t>();
             r.d_complete_queue_count = queue_pool.get_live_count_device_ptr<complete_queue_t>();
-            r.d_work_queue_id = queue_pool.get_id_device_ptr<work_queue_t>();
-            r.d_work_queue_count = queue_pool.get_live_count_device_ptr<work_queue_t>();
+            r.d_free_queue_id = queue_pool.get_id_device_ptr<free_queue_t>();
+            r.d_free_queue_count = queue_pool.get_live_count_device_ptr<free_queue_t>();
             r.d_lens_queue_id = queue_pool.get_id_device_ptr<lens_queue_t>();
             r.d_lens_queue_count = queue_pool.get_live_count_device_ptr<lens_queue_t>();
             r.d_n_work_item_issued = state.progress.d_n_work_item_issued;;
@@ -62,11 +62,11 @@ namespace magik
         }
     };
 
-    __global__ static void kernel_assign_from_work_queue(kernel_assign_from_work_queue_t args)
+    __global__ static void kernel_assign_from_free_queue(kernel_assign_from_free_queue_t args)
     {
         uint32_t queue_index = blockIdx.x * blockDim.x + threadIdx.x;
-        if(queue_index >= *args.d_work_queue_count) return;
-        uint32_t ray_id = args.d_work_queue_id[queue_index];
+        if(queue_index >= *args.d_free_queue_count) return;
+        uint32_t ray_id = args.d_free_queue_id[queue_index];
 
         unsigned long long n_active = *args.d_n_active;
         if(n_active == 0)
@@ -85,17 +85,17 @@ namespace magik
         args.d_lens_queue_id[slot] = ray_id;
     }
 
-    void launch_kernel_assign_from_work_queue_async(wavefront_state_t& state, render_settings_t& render_settings, cudaStream_t user_stream)
+    void launch_kernel_assign_from_free_queue_async(wavefront_state_t& state, render_settings_t& render_settings, cudaStream_t user_stream)
     {
         uint32_t threads_per_block = render_settings.wavefront_threads_per_block;
         uint32_t n_block = (state.paths.ray_pool.n_element_count + threads_per_block - 1) / threads_per_block;
 
-        kernel_assign_from_work_queue_t args = kernel_assign_from_work_queue_t::create(state, render_settings);
+        kernel_assign_from_free_queue_t args = kernel_assign_from_free_queue_t::create(state, render_settings);
 
-        kernel_assign_from_work_queue<<<n_block, threads_per_block, 0, user_stream>>>(args);
+        kernel_assign_from_free_queue<<<n_block, threads_per_block, 0, user_stream>>>(args);
         check_cuda_errors(cudaGetLastError());
 
-        state.paths.queue_pool.zero_count_async<work_queue_t>(user_stream);
+        state.paths.queue_pool.zero_count_async<free_queue_t>(user_stream);
     }
 
     struct kernel_check_convergence_t

@@ -12,9 +12,9 @@
 
 namespace magik
 {
-    static void initialize_paths_from_work_queue(wavefront_state_t &state, stage_t &stage, color_pipeline_descriptor_t& color_pipeline, cudaStream_t &user_stream)
+    static void initialize_paths_from_free_queue(wavefront_state_t &state, stage_t &stage, color_pipeline_descriptor_t& color_pipeline, cudaStream_t &user_stream)
     {
-        launch_kernel_assign_from_work_queue_async(state,  stage.render_settings, user_stream);
+        launch_kernel_assign_from_free_queue_async(state,  stage.render_settings, user_stream);
         launch_kernel_generate_thin_lens_ray_async(state, stage, color_pipeline, user_stream);
         launch_kernel_generate_initial_conditions_async(state, stage, user_stream);
     }
@@ -111,9 +111,9 @@ namespace magik
         check_cuda_errors(cudaMemsetAsync(state.progress.d_n_work_item_issued, 0x0, sizeof(unsigned long long), user_stream));
 
         launch_active_pixel_compaction_async(state.memory.d_cub_scratch, state.memory.total_size_cub_scratch_max, convergence_pool.get<needs_samples_t>(), progress.convergence_pool.get<pixel_order_t>(), convergence_pool.get<active_pixel_t>(), state.progress.d_n_active, n_pixel, user_stream);
-        launch_kernel_generate_work_queue_async(state, stage.render_settings.wavefront_threads_per_block, user_stream);
+        launch_kernel_generate_free_queue_async(state, stage.render_settings.wavefront_threads_per_block, user_stream);
 
-        initialize_paths_from_work_queue(state, stage, color_pipeline, user_stream);
+        initialize_paths_from_free_queue(state, stage, color_pipeline, user_stream);
 
         int n_sm = 0;
         int device = 0;
@@ -219,7 +219,7 @@ namespace magik
         paths.snapshot_count_advance_A = queue_header_array[i_advance_A].live_count;
         paths.snapshot_count_free = queue_header_array[i_free].live_count;
 
-        MAGIK_ASSERT((queue_header_array[i_advance_A].live_count +  queue_header_array[i_complete].live_count + queue_header_array[i_work].live_count + queue_header_array[i_free].live_count + queue_header_array[i_redistribute].live_count) == stage.render_settings.ray_pool_capacity, "Rays leak !");
+        MAGIK_ASSERT((queue_header_array[i_advance_A].live_count +  queue_header_array[i_complete].live_count + queue_header_array[i_free].live_count + queue_header_array[i_redistribute].live_count) == stage.render_settings.ray_pool_capacity, "Rays leak !");
     }
 
     static void refill_or_complete(wavefront_state_t &state, stage_t &stage, cudaStream_t &user_stream)
@@ -233,8 +233,6 @@ namespace magik
 
         if(refill)
         {
-            queue_pool.swap_queues<free_queue_t, work_queue_t>();
-            queue_pool.zero_count_async<free_queue_t>(user_stream);
             paths.snapshot_count_work = free_queue_count;
             state.progress.total_paths_completed += free_queue_count;
         }
@@ -269,7 +267,7 @@ namespace magik
 
         if(state.paths.snapshot_count_work > 0)
         {
-            initialize_paths_from_work_queue(state, stage, color_pipeline, user_stream);
+            initialize_paths_from_free_queue(state, stage, color_pipeline, user_stream);
         }
     }
 }
