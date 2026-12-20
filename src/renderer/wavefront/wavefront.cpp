@@ -63,8 +63,12 @@ namespace magik
         launch_kernel_compute_pixel_morton_value(progress.convergence_pool.get<pixel_order_t>(), tile_size, x_resolution, y_resolution, wavefront_threads_per_pixel, user_stream);
     }
 
-    static void advance_paths(wavefront_state_t &state, stage_t &stage, color_pipeline_descriptor_t &color_pipeline, cudaStream_t &user_stream)
+    static void enqueue_device_cycle_async(wavefront_state_t &state, stage_t &stage, color_pipeline_descriptor_t &color_pipeline, cudaStream_t &user_stream)
     {
+        auto& active_settings = stage.render_settings;
+        auto& active_camera = stage.optical_system_settings;
+        auto& film_pool = state.film.pool;
+
         for(uint32_t n = 0; n < 8; n++)
         {
             launch_kernel_advance_geodesic_async(state, stage, user_stream);
@@ -74,6 +78,18 @@ namespace magik
             launch_kernel_enforce_ray_limits_async(state, stage.render_settings, user_stream);
 
             state.paths.queue_pool.swap_queues<advance_A_queue_t, advance_B_queue_t>();
+        }
+
+        launch_kernel_check_convergence_async(state, stage, color_pipeline, user_stream);
+        launch_active_pixel_compaction_async(state.memory.d_cub_scratch, state.memory.total_size_cub_scratch_max, state.progress.convergence_pool.get<needs_samples_t>(), state.progress.convergence_pool.get<pixel_order_t>(), state.progress.convergence_pool.get<active_pixel_t>(), state.progress.d_n_active, film_pool.n_element_count, user_stream);
+    }
+
+    static inline void destroy_device_graph(cudaGraphExec_t& graph)
+    {
+        if(graph)
+        {
+            check_cuda_errors(cudaGraphExecDestroy(graph));
+            graph = nullptr;
         }
     }
 
@@ -119,19 +135,15 @@ namespace magik
         int device = 0;
         cudaGetDevice(&device);
         cudaDeviceGetAttribute(&n_sm, cudaDevAttrMultiProcessorCount, device);
-        state.advance_graph.n_block = n_sm * (2048 / stage.render_settings.wavefront_threads_per_block);
+        state.device_cycle.n_block = n_sm * (2048 / stage.render_settings.wavefront_threads_per_block);
 
-        if(state.advance_graph.cycle_graph)
-        {
-            check_cuda_errors(cudaGraphExecDestroy(state.advance_graph.cycle_graph));
-            state.advance_graph.cycle_graph = nullptr;
-        }
+        destroy_device_graph(state.device_cycle.graph);
 
         cudaGraph_t g = nullptr;
         check_cuda_errors(cudaStreamBeginCapture(user_stream, cudaStreamCaptureModeThreadLocal));
-        advance_paths(state, stage, color_pipeline, user_stream);
+        enqueue_device_cycle_async(state, stage, color_pipeline, user_stream);
         check_cuda_errors(cudaStreamEndCapture(user_stream, &g));
-        check_cuda_errors(cudaGraphInstantiate(&state.advance_graph.cycle_graph, g, 0));
+        check_cuda_errors(cudaGraphInstantiate(&state.device_cycle.graph, g, 0));
         check_cuda_errors(cudaGraphDestroy(g));
     }
 
@@ -173,6 +185,7 @@ namespace magik
     {
         device_arena_destroy_async(user_stream, &state.memory.arena);
         state.paths.queue_pool.release_host_header_array();
+        destroy_device_graph(state.device_cycle.graph);
         check_cuda_errors(cudaStreamSynchronize(user_stream));
         check_cuda_errors(cudaGetLastError());
     }
@@ -180,15 +193,6 @@ namespace magik
     static bool is_work_complete(magik::wavefront_state_t &state)
     {
         return state.progress.is_work_complete;
-    }
-
-    static void check_pixel_convergence(wavefront_state_t &state, stage_t &stage, color_pipeline_descriptor_t &color_pipeline, cudaStream_t &user_stream)
-    {
-        auto& active_settings = stage.render_settings;
-        auto& active_camera = stage.optical_system_settings;
-        auto& film_pool = state.film.pool;
-        launch_kernel_check_convergence_async(state, stage, color_pipeline, user_stream);
-        launch_active_pixel_compaction_async(state.memory.d_cub_scratch, state.memory.total_size_cub_scratch_max, state.progress.convergence_pool.get<needs_samples_t>(), state.progress.convergence_pool.get<pixel_order_t>(), state.progress.convergence_pool.get<active_pixel_t>(), state.progress.d_n_active, film_pool.n_element_count, user_stream);
     }
 
     static void fetch_queue_counts_sync_point(wavefront_state_t &state, stage_t &stage, cudaStream_t &user_stream)
@@ -254,14 +258,7 @@ namespace magik
 
         if(is_work_complete(state)){return;}
 
-        if(state.paths.queue_pool.ceiling == 0) return;
-        {
-            cudaGraphLaunch(state.advance_graph.cycle_graph, user_stream);
-            // advance_paths(state, stage, color_pipeline, user_stream);
-            state.progress.n_iteration += 8;
-        }
-
-        check_pixel_convergence(state, stage, color_pipeline, user_stream);
+        cudaGraphLaunch(state.device_cycle.graph, user_stream);
         fetch_queue_counts_sync_point(state, stage, user_stream);
         refill_or_complete(state, stage, user_stream);
 

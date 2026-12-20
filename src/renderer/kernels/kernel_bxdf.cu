@@ -82,7 +82,7 @@ namespace magik
         {
             uint32_t ray_id = args.d_bxdf_queue_id[queue_index];
             uint32_t matter_slot = args.d_hit_matter_slot[ray_id];
-            if(matter_slot != kernel_matter_slot) return;
+            if(matter_slot != kernel_matter_slot) continue;
 
             curandStatePhilox4_32_10 rng_state = create_philox_rng(args.global_seed, args.d_packed_rng_variables[ray_id]);
 
@@ -131,7 +131,7 @@ namespace magik
     {
         auto& queue_pool = state.paths.queue_pool;
         uint32_t threads_per_block = stage.render_settings.wavefront_threads_per_block;
-        uint32_t n_block = state.advance_graph.n_block; // (queue_pool.ceiling + threads_per_block - 1) / threads_per_block;
+        uint32_t n_block = state.device_cycle.n_block; // (queue_pool.ceiling + threads_per_block - 1) / threads_per_block;
 
         kernel_bxdf_args_t args = kernel_bxdf_args_t::create(state, stage.render_settings.global_seed);
         bool time_reversed = true;

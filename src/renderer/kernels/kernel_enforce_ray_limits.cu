@@ -86,7 +86,7 @@ namespace magik
     {
         auto& queue_pool = state.paths.queue_pool;
         uint32_t threads_per_block = render_settings.wavefront_threads_per_block;
-        uint32_t n_block = state.advance_graph.n_block; // (queue_pool.ceiling + threads_per_block - 1) / threads_per_block;
+        uint32_t n_block = state.device_cycle.n_block; // (queue_pool.ceiling + threads_per_block - 1) / threads_per_block;
 
         kernel_enforce_ray_limits_args_t args = kernel_enforce_ray_limits_args_t::create(state, render_settings);
 

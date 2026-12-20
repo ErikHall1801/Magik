@@ -145,7 +145,7 @@ namespace magik
     void launch_kernel_intersect_async(wavefront_state_t& state, stage_t& stage, cudaStream_t user_stream)
     {
         uint32_t threads_per_block = stage.render_settings.wavefront_threads_per_block;
-        uint32_t n_block = state.advance_graph.n_block; // (state.paths.queue_pool.ceiling + threads_per_block - 1) / threads_per_block;
+        uint32_t n_block = state.device_cycle.n_block; // (state.paths.queue_pool.ceiling + threads_per_block - 1) / threads_per_block;
 
         kernel_intersect_args_t args = kernel_intersect_args_t::create(state, stage);
         bool time_reversed = true;

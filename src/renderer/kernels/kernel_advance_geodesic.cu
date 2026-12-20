@@ -86,10 +86,10 @@ namespace magik
         auto& queue_pool = state.paths.queue_pool;
         auto& ray_pool = state.paths.ray_pool;
         uint32_t threads_per_block = stage.render_settings.wavefront_threads_per_block;
-        uint32_t n_block = state.advance_graph.n_block; // (queue_pool.ceiling + threads_per_block - 1) / threads_per_block;
+        uint32_t n_block = state.device_cycle.n_block; // (queue_pool.ceiling + threads_per_block - 1) / threads_per_block;
 
-        uint32_t n_key_bits = static_cast<uint32_t>(std::bit_width(ray_pool.n_element_count - 1));
-        sort_queue_async<advance_A_queue_t>(queue_pool, key_ray_id_t{}, n_key_bits, state.memory.d_cub_scratch, state.memory.total_size_cub_scratch_max, threads_per_block, user_stream);
+        // uint32_t n_key_bits = static_cast<uint32_t>(std::bit_width(ray_pool.n_element_count - 1));
+        // sort_queue_async<advance_A_queue_t>(queue_pool, key_ray_id_t{}, n_key_bits, state.memory.d_cub_scratch, state.memory.total_size_cub_scratch_max, threads_per_block, user_stream);
 
         kernel_advance_geodesic_args_t args = kernel_advance_geodesic_args_t::create(state);
         bool time_reversed = true;
