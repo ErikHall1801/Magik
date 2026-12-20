@@ -131,11 +131,7 @@ namespace magik
 
         initialize_paths_from_free_queue(state, stage, color_pipeline, user_stream);
 
-        int n_sm = 0;
-        int device = 0;
-        cudaGetDevice(&device);
-        cudaDeviceGetAttribute(&n_sm, cudaDevAttrMultiProcessorCount, device);
-        state.device_cycle.n_block = n_sm * (2048 / stage.render_settings.wavefront_threads_per_block);
+        state.device_cycle.n_block = (stage.render_settings.ray_pool_capacity + stage.render_settings.wavefront_threads_per_block - 1)/stage.render_settings.wavefront_threads_per_block;
 
         destroy_device_graph(state.device_cycle.graph);
 

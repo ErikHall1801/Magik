@@ -68,43 +68,42 @@ namespace magik
     __global__ static void kernel_redistribute_radiance(kernel_redistribute_radiance_args_t args)
     {
         uint32_t n = *args.d_redistribute_queue_count;
-        for(uint32_t queue_index = blockIdx.x * blockDim.x + threadIdx.x; queue_index < n; queue_index += gridDim.x * blockDim.x)
+        uint32_t queue_index = blockIdx.x * blockDim.x + threadIdx.x;
+        if(queue_index >= n) return;
+
+        uint32_t ray_id = args.d_redistribute_queue_id[queue_index];
+        uint32_t pixel_id = args.d_pixel_id[ray_id];
+
+        float spectral_radiance = args.d_spectral_radiance[ray_id];
+        float throughput = args.d_throughput[ray_id];
+
+        if((spectral_radiance > 0.0f) && (throughput > 0.0f))
         {
-            uint32_t ray_id = args.d_redistribute_queue_id[queue_index];
-            uint32_t pixel_id = args.d_pixel_id[ray_id];
+            float inv_b = compute_inv_b(args.sensor_diagonal_mm, args.sensor_resolution_x, args.sensor_resolution_y);
+            float sensor_width_mm = args.sensor_resolution_x * inv_b;
+            float sensor_height_mm = args.sensor_resolution_y * inv_b;
+            float sensor_wavelength_nm = args.d_sensor_wavelength_nm[ray_id];
+            size_t spectral_irradiance_id = (size_t)pixel_id * args.n_isi_bin;
 
-            float spectral_radiance = args.d_spectral_radiance[ray_id];
-            float throughput = args.d_throughput[ray_id];
+            float wavelength_range_in_bin_nm = (args.isi_max_wavelength_nm - args.isi_min_wavelength_nm) / static_cast<float>(args.n_isi_bin);
+            float x1 = args.isi_min_wavelength_nm;
+            float x2 = args.isi_min_wavelength_nm + wavelength_range_in_bin_nm;
+            float sampled_irradiance = radiance_to_irradiance({spectral_radiance, throughput, sensor_width_mm, sensor_height_mm, args.iso, args.fps, args.shutter_angle, static_cast<uint32_t>(args.sensor_resolution_x), static_cast<uint32_t>(args.sensor_resolution_y)});
+            float x_stored_irradiance = 0.0f;
 
-            if((spectral_radiance > 0.0f) && (throughput > 0.0f))
+            for(size_t i = 0; i < args.n_isi_bin; i++)
             {
-                float inv_b = compute_inv_b(args.sensor_diagonal_mm, args.sensor_resolution_x, args.sensor_resolution_y);
-                float sensor_width_mm = args.sensor_resolution_x * inv_b;
-                float sensor_height_mm = args.sensor_resolution_y * inv_b;
-                float sensor_wavelength_nm = args.d_sensor_wavelength_nm[ray_id];
-                size_t spectral_irradiance_id = (size_t)pixel_id * args.n_isi_bin;
-
-                float wavelength_range_in_bin_nm = (args.isi_max_wavelength_nm - args.isi_min_wavelength_nm) / static_cast<float>(args.n_isi_bin);
-                float x1 = args.isi_min_wavelength_nm;
-                float x2 = args.isi_min_wavelength_nm + wavelength_range_in_bin_nm;
-                float sampled_irradiance = radiance_to_irradiance({spectral_radiance, throughput, sensor_width_mm, sensor_height_mm, args.iso, args.fps, args.shutter_angle, static_cast<uint32_t>(args.sensor_resolution_x), static_cast<uint32_t>(args.sensor_resolution_y)});
-                float x_stored_irradiance = 0.0f;
-
-                for(size_t i = 0; i < args.n_isi_bin; i++)
-                {
-                    x_stored_irradiance = sampled_irradiance * (magik::norm_gaussian_cdf(sensor_wavelength_nm, x2, args.redistribution_standard_deviation_nm) - magik::norm_gaussian_cdf(sensor_wavelength_nm, x1, args.redistribution_standard_deviation_nm));
-                    /* Intrinsic sensor response function goes here */ 
-                    atomicAdd(&args.d_intrinsic_spectral_irradiance[spectral_irradiance_id + i], x_stored_irradiance);
-
-                    x1 += wavelength_range_in_bin_nm;
-                    x2 += wavelength_range_in_bin_nm;
-                }
+                x_stored_irradiance = sampled_irradiance * (magik::norm_gaussian_cdf(sensor_wavelength_nm, x2, args.redistribution_standard_deviation_nm) - magik::norm_gaussian_cdf(sensor_wavelength_nm, x1, args.redistribution_standard_deviation_nm));
+                /* Intrinsic sensor response function goes here */ 
+                atomicAdd(&args.d_intrinsic_spectral_irradiance[spectral_irradiance_id + i], x_stored_irradiance);
+                x1 += wavelength_range_in_bin_nm;
+                x2 += wavelength_range_in_bin_nm;
             }
-
-            atomicAdd(&args.d_x_sample[pixel_id], 1);
-            uint32_t slot = atomicAdd(args.d_free_queue_count, 1);
-            args.d_free_queue_id[slot] = ray_id;
         }
+
+        atomicAdd(&args.d_x_sample[pixel_id], 1);
+        uint32_t slot = atomicAdd(args.d_free_queue_count, 1);
+        args.d_free_queue_id[slot] = ray_id;
     }
 
     void launch_kernel_redistribute_radiance_async(wavefront_state_t& state, stage_t& stage, cudaStream_t user_stream)

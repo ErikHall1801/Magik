@@ -827,17 +827,19 @@ namespace magik
 
     void consume_forward_mutating_commands(magik_render_manager_t ctx)
     {
-        ctx->cqs_streams.is_consume_ready = ctx->cqs_streams.command.is_swap_ready.load(std::memory_order_acquire);
-        if(ctx->cqs_streams.is_consume_ready) return;
-        consume_command_buffer(ctx, ctx->cqs_streams.command.read, MAGIK_MUTATING);
+        auto& streams = ctx->cqs_streams;
+        streams.cycle_commands.elements.clear();
+        if(!streams.command.is_swap_ready.load(std::memory_order_acquire))
+        {
+            std::swap(streams.cycle_commands.elements, streams.command.read->elements);
+            streams.command.is_swap_ready.store(true, std::memory_order_release);
+        }
+        consume_command_buffer(ctx, &streams.cycle_commands, MAGIK_MUTATING);
     }
 
     void consume_forward_observing_commands(magik_render_manager_t ctx)
     {
-        if(ctx->cqs_streams.is_consume_ready) return;
-        consume_command_buffer(ctx, ctx->cqs_streams.command.read, MAGIK_OBSERVING);
-        ctx->cqs_streams.command.read->elements.clear();
-        ctx->cqs_streams.command.is_swap_ready.store(true, std::memory_order_release);
+        consume_command_buffer(ctx, &ctx->cqs_streams.cycle_commands, MAGIK_OBSERVING);
     }
 
     bool release_cqs_borrow_registry_element_by_session_handle(cqs_borrow_registry_t& borrow_registry, uint64_t session_handle)

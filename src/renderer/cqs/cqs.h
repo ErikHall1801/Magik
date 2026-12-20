@@ -47,7 +47,7 @@ namespace magik
 
     struct cqs_streams_t
     {
-        bool is_consume_ready = false;
+        base_cqs_buffer_t cycle_commands;
         cqs_borrow_registry_t borrow_registry; // The memory Magik borrowed to the DCC
         base_cqs_double_buffer_t command;// DCC -> Magik
         base_cqs_double_buffer_t event;  // Magik <- DCC

@@ -61,24 +61,24 @@ namespace magik
     template<e_magik_spacetime_metric_types T> static __global__ void kernel_advance_geodesic(typename metric<T>::params_t metric_parameters, kernel_advance_geodesic_args_t args)
     {
         uint32_t n = *args.d_advance_queue_count;
-        for(uint32_t queue_index = blockIdx.x * blockDim.x + threadIdx.x; queue_index < n; queue_index += gridDim.x * blockDim.x)
-        {
-            uint32_t ray_id = args.d_advance_queue_id[queue_index];
+        uint32_t queue_index = blockIdx.x * blockDim.x + threadIdx.x;
+        if(queue_index >= n) return;
 
-            geodesic_step_values_t y1, y0{args.d_next_four_position[ray_id], args.d_next_four_momentum[ray_id]};
-            vec2f packed_affine_parameters = args.d_packed_affine_parameters[ray_id];
-            float h_step = packed_affine_parameters.y, h_taken;
+        uint32_t ray_id = args.d_advance_queue_id[queue_index];
 
-            y1 = metric<T>::solve_step(y0, metric_parameters, &h_step, &h_taken);
+        geodesic_step_values_t y1, y0{args.d_next_four_position[ray_id], args.d_next_four_momentum[ray_id]};
+        vec2f packed_affine_parameters = args.d_packed_affine_parameters[ray_id];
+        float h_step = packed_affine_parameters.y, h_taken;
 
-            args.d_current_four_position[ray_id] = y1.four_position;
-            args.d_current_four_momentum[ray_id] = y1.four_momentum;
-            args.d_packed_affine_parameters[ray_id] = { packed_affine_parameters.x + h_taken, h_step };
-            args.d_n_geodesic_step[ray_id]++;
+        y1 = metric<T>::solve_step(y0, metric_parameters, &h_step, &h_taken);
 
-            uint32_t slot = atomicAdd(args.d_intersect_queue_count, 1);
-            args.d_intersect_queue_id[slot] = ray_id;
-        }
+        args.d_current_four_position[ray_id] = y1.four_position;
+        args.d_current_four_momentum[ray_id] = y1.four_momentum;
+        args.d_packed_affine_parameters[ray_id] = { packed_affine_parameters.x + h_taken, h_step };
+        args.d_n_geodesic_step[ray_id]++;
+
+        uint32_t slot = atomicAdd(args.d_intersect_queue_count, 1);
+        args.d_intersect_queue_id[slot] = ray_id;
     }
 
     void launch_kernel_advance_geodesic_async(wavefront_state_t& state, stage_t& stage, cudaStream_t user_stream)
