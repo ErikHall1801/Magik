@@ -51,32 +51,34 @@ namespace magik
 
     static __global__ void kernel_enforce_ray_limits(kernel_enforce_ray_limits_args_t args)
     {
-        uint32_t queue_index = blockIdx.x * blockDim.x + threadIdx.x;
-        if(queue_index >= *args.d_advance_A_queue_count) return;
-        uint32_t ray_id = args.d_advance_A_queue_id[queue_index];
-        uint32_t pixel_id = args.d_pixel_id[ray_id];
-
-        uint32_t n_geodesic_step = args.d_n_geodesic_step[ray_id];
-        uint32_t n_reflected = args.d_n_reflected[ray_id];
-
-        bool terminate = false;
-
-        if(n_geodesic_step > args.n_geodesic_step_limit) { terminate = true; }
-
-        if(n_reflected > args.n_reflected_limit) { terminate = true; }
-
-        uint32_t slot = 0;
-
-        if(terminate)
+        uint32_t n = *args.d_advance_A_queue_count;
+        for(uint32_t queue_index = blockIdx.x * blockDim.x + threadIdx.x; queue_index < n; queue_index += gridDim.x * blockDim.x)
         {
-            slot = atomicAdd(args.d_redistribute_queue_count, 1);
-            args.d_redistribute_queue_id[slot] = ray_id;
-            args.d_spectral_radiance[ray_id] = 0.0f;
-        }
-        else
-        {
-            slot = atomicAdd(args.d_advance_B_queue_count, 1);
-            args.d_advance_B_queue_id[slot] = ray_id;
+            uint32_t ray_id = args.d_advance_A_queue_id[queue_index];
+            uint32_t pixel_id = args.d_pixel_id[ray_id];
+
+            uint32_t n_geodesic_step = args.d_n_geodesic_step[ray_id];
+            uint32_t n_reflected = args.d_n_reflected[ray_id];
+
+            bool terminate = false;
+
+            if(n_geodesic_step > args.n_geodesic_step_limit) { terminate = true; }
+
+            if(n_reflected > args.n_reflected_limit) { terminate = true; }
+
+            uint32_t slot = 0;
+
+            if(terminate)
+            {
+                slot = atomicAdd(args.d_redistribute_queue_count, 1);
+                args.d_redistribute_queue_id[slot] = ray_id;
+                args.d_spectral_radiance[ray_id] = 0.0f;
+            }
+            else
+            {
+                slot = atomicAdd(args.d_advance_B_queue_count, 1);
+                args.d_advance_B_queue_id[slot] = ray_id;
+            }
         }
     }
 
@@ -84,7 +86,7 @@ namespace magik
     {
         auto& queue_pool = state.paths.queue_pool;
         uint32_t threads_per_block = render_settings.wavefront_threads_per_block;
-        uint32_t n_block = (queue_pool.ceiling + threads_per_block - 1) / threads_per_block;
+        uint32_t n_block = state.advance_graph.n_block; // (queue_pool.ceiling + threads_per_block - 1) / threads_per_block;
 
         kernel_enforce_ray_limits_args_t args = kernel_enforce_ray_limits_args_t::create(state, render_settings);
 

@@ -49,6 +49,12 @@ namespace magik
             convergence_pool_layout convergence_pool;
         } progress;
 
+        struct advance_graph_t
+        {
+            uint32_t n_block = 0;
+            cudaGraphExec_t cycle_graph = nullptr;
+        } advance_graph;
+
         /*
         * This member holds the data of all paths currently in flight of the wavefront. 
         * The ray pool stores the actual path state, such as four position and momenta. 

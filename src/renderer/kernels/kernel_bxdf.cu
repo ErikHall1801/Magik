@@ -77,34 +77,36 @@ namespace magik
 
     template<e_magik_spacetime_metric_types T, class bxdf_matter> static __global__ void kernel_bxdf(typename metric<T>::params_t metric_parameters, uint32_t kernel_matter_slot, kernel_bxdf_args_t args)
     {
-        uint32_t queue_index = blockIdx.x * blockDim.x + threadIdx.x;
-        if(queue_index >= *args.d_bxdf_queue_count) return;
-        uint32_t ray_id = args.d_bxdf_queue_id[queue_index];
-        uint32_t matter_slot = args.d_hit_matter_slot[ray_id];
-        if(matter_slot != kernel_matter_slot) return;
-
-        curandStatePhilox4_32_10 rng_state = create_philox_rng(args.global_seed, args.d_packed_rng_variables[ray_id]);
-
-        bxdf_velocity_context v_context = generate_velocity_context(args.d_sensor_wavelength_nm[ray_id], metric<T>::length_scale(metric_parameters), args.d_initial_four_vector_contraction[ray_id], args.d_packed_affine_parameters[ray_id].x, args.d_packed_affine_parameters[ray_id].y, args.d_throughput[ray_id], args.d_current_four_position[ray_id], args.d_current_four_momentum[ray_id], args.d_next_four_position[ray_id], args.d_next_four_momentum[ray_id], args.d_momentum_derivative_start[ray_id], args.d_momentum_derivative_end[ray_id], vec3f{args.d_hit_normal[ray_id].x, args.d_hit_normal[ray_id].y, args.d_hit_normal[ray_id].z}, &rng_state);
-        vec3f result_three_velocity = -bxdf_matter::local_proper_velocity_function(v_context); // Negated so authors direct physical velocities
-
-        bxdf_material_context m_context = generate_material_context<T>(metric_parameters, v_context, -result_three_velocity / magik::speed_of_light);
-        bxdf_result result_material = bxdf_matter::material_function(m_context);
-
-        apply_bxdf_result<T>(metric_parameters, result_material, ray_id, args.d_n_reflected, args.d_spectral_radiance, args.d_current_four_position, args.d_current_four_momentum, args.d_next_four_position, args.d_next_four_momentum, args.d_initial_four_vector_contraction, args.d_throughput, m_context.redshift_factor, m_context.dimensionless_four_velocity, m_context.global_frame_facing_normal);
-
-        if(result_material.type == ABSORBED)
+        uint32_t n = *args.d_bxdf_queue_count;
+        for(uint32_t queue_index = blockIdx.x * blockDim.x + threadIdx.x; queue_index < n; queue_index += gridDim.x * blockDim.x)
         {
-            uint32_t redistribute_slot = atomicAdd(args.d_redistribute_queue_count, 1);
-            args.d_redistribute_queue_id[redistribute_slot] = ray_id;
-        }
-        else
-        {
-            uint32_t advance_slot = atomicAdd(args.d_advance_A_queue_count, 1);
-            args.d_advance_A_queue_id[advance_slot] = ray_id;
-        }
+            uint32_t ray_id = args.d_bxdf_queue_id[queue_index];
+            uint32_t matter_slot = args.d_hit_matter_slot[ray_id];
+            if(matter_slot != kernel_matter_slot) return;
 
-        bump_packed_rng_variables_counter(&args.d_packed_rng_variables[ray_id]);
+            curandStatePhilox4_32_10 rng_state = create_philox_rng(args.global_seed, args.d_packed_rng_variables[ray_id]);
+
+            bxdf_velocity_context v_context = generate_velocity_context(args.d_sensor_wavelength_nm[ray_id], metric<T>::length_scale(metric_parameters), args.d_initial_four_vector_contraction[ray_id], args.d_packed_affine_parameters[ray_id].x, args.d_packed_affine_parameters[ray_id].y, args.d_throughput[ray_id], args.d_current_four_position[ray_id], args.d_current_four_momentum[ray_id], args.d_next_four_position[ray_id], args.d_next_four_momentum[ray_id], args.d_momentum_derivative_start[ray_id], args.d_momentum_derivative_end[ray_id], vec3f{args.d_hit_normal[ray_id].x, args.d_hit_normal[ray_id].y, args.d_hit_normal[ray_id].z}, &rng_state);
+            vec3f result_three_velocity = -bxdf_matter::local_proper_velocity_function(v_context); // Negated so authors direct physical velocities
+
+            bxdf_material_context m_context = generate_material_context<T>(metric_parameters, v_context, -result_three_velocity / magik::speed_of_light);
+            bxdf_result result_material = bxdf_matter::material_function(m_context);
+
+            apply_bxdf_result<T>(metric_parameters, result_material, ray_id, args.d_n_reflected, args.d_spectral_radiance, args.d_current_four_position, args.d_current_four_momentum, args.d_next_four_position, args.d_next_four_momentum, args.d_initial_four_vector_contraction, args.d_throughput, m_context.redshift_factor, m_context.dimensionless_four_velocity, m_context.global_frame_facing_normal);
+
+            if(result_material.type == ABSORBED)
+            {
+                uint32_t redistribute_slot = atomicAdd(args.d_redistribute_queue_count, 1);
+                args.d_redistribute_queue_id[redistribute_slot] = ray_id;
+            }
+            else
+            {
+                uint32_t advance_slot = atomicAdd(args.d_advance_A_queue_count, 1);
+                args.d_advance_A_queue_id[advance_slot] = ray_id;
+            }
+
+            bump_packed_rng_variables_counter(&args.d_packed_rng_variables[ray_id]);
+        }
     }
  
     /*
@@ -129,7 +131,7 @@ namespace magik
     {
         auto& queue_pool = state.paths.queue_pool;
         uint32_t threads_per_block = stage.render_settings.wavefront_threads_per_block;
-        uint32_t n_block = (queue_pool.ceiling + threads_per_block - 1) / threads_per_block;
+        uint32_t n_block = state.advance_graph.n_block; // (queue_pool.ceiling + threads_per_block - 1) / threads_per_block;
 
         kernel_bxdf_args_t args = kernel_bxdf_args_t::create(state, stage.render_settings.global_seed);
         bool time_reversed = true;
