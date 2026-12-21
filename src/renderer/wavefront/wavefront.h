@@ -65,7 +65,8 @@ namespace magik
             uint64_t sync_timepoint_ns = 0;
             uint32_t snapshot_n_in_flight = 0;
             uint32_t snapshot_count_complete = 0;
-            uint32_t snapshot_count_start_from_free_queue = 0;
+            uint32_t snapshot_count_free = 0;
+            uint32_t snapshot_count_to_start = 0;
             ray_pool_layout ray_pool;
             queue_pool_layout queue_pool;
         } paths;

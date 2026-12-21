@@ -208,7 +208,7 @@ namespace magik
         paths.sync_timepoint_ns = time_now();
         paths.snapshot_n_in_flight = stage.render_settings.ray_pool_capacity - queue_header_array[i_complete].live_count - queue_header_array[i_free].live_count;
         paths.snapshot_count_complete = queue_header_array[i_complete].live_count;
-        paths.snapshot_count_start_from_free_queue = queue_header_array[i_free].live_count;
+        paths.snapshot_count_free = queue_header_array[i_free].live_count;
 
         MAGIK_ASSERT((queue_header_array[i_advance_A].live_count +  queue_header_array[i_complete].live_count + queue_header_array[i_free].live_count + queue_header_array[i_redistribute].live_count) == stage.render_settings.ray_pool_capacity, "Rays leak !");
     }
@@ -217,18 +217,14 @@ namespace magik
     {
         auto& paths = state.paths;
         auto& queue_pool = state.paths.queue_pool;
-        uint32_t free_queue_count = paths.snapshot_count_start_from_free_queue;
+        uint32_t free_queue_count = paths.snapshot_count_free;
         uint32_t paths_capacity = paths.ray_pool.n_element_count;
         uint32_t in_flight = paths.snapshot_n_in_flight;
         bool refill = (free_queue_count >= paths_capacity * stage.render_settings.refill_threshold) || (in_flight == 0 && free_queue_count > 0);
 
-        if(refill)
-        {
-            paths.snapshot_count_start_from_free_queue = free_queue_count;
-            state.progress.total_paths_completed += free_queue_count;
-        }
-
-        queue_pool.ceiling = in_flight + paths.snapshot_count_start_from_free_queue;
+        paths.snapshot_count_to_start = refill ? free_queue_count : 0;
+        state.progress.total_paths_completed += paths.snapshot_count_to_start;
+        queue_pool.ceiling = in_flight + paths.snapshot_count_to_start;
 
         if(paths.snapshot_count_complete == paths_capacity)
         {
@@ -249,7 +245,7 @@ namespace magik
         fetch_queue_counts_sync_point(state, stage, user_stream);
         refill_or_complete(state, stage, user_stream);
 
-        if(state.paths.snapshot_count_start_from_free_queue > 0)
+        if(state.paths.snapshot_count_to_start  > 0)
         {
             initialize_paths_from_free_queue(state, stage, color_pipeline, user_stream);
         }
