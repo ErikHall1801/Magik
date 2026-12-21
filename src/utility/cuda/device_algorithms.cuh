@@ -8,5 +8,5 @@ namespace magik
 
     size_t query_queue_sort_scratch_bytes(uint32_t n_element);
 
-    void launch_kernel_compute_pixel_morton_value(uint32_t* d_pixel_order, uint32_t tile_size, uint32_t x_resolution, uint32_t y_resolution, uint32_t threads_per_block, cudaStream_t user_stream);
+    void launch_kernel_generate_pixel_order_keys(uint32_t* d_pixel_order, uint32_t tile_size, uint32_t x_resolution, uint32_t y_resolution, uint32_t threads_per_block, cudaStream_t user_stream);
 }

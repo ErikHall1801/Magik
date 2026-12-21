@@ -62,7 +62,7 @@ namespace magik
         return spread_bits_16(x) | (spread_bits_16(y) << 1);
     }
 
-    __global__ static void kernel_generate_morton_keys(uint64_t* d_key, uint32_t* d_pixel_id, uint32_t x_resolution, uint32_t y_resolution, uint32_t tile_size, uint32_t n_tile_x, uint32_t tile_id_bits, uint32_t local_bits)
+    __global__ static void kernel_generate_pixel_order_keys (uint64_t* d_key, uint32_t* d_pixel_id, uint32_t x_resolution, uint32_t y_resolution, uint32_t tile_size, uint32_t n_tile_x, uint32_t tile_id_bits, uint32_t local_bits)
     {
         uint32_t thread_id = blockIdx.x * blockDim.x + threadIdx.x;
         if(thread_id >= x_resolution*y_resolution) return;
@@ -81,7 +81,7 @@ namespace magik
         d_pixel_id[thread_id] = thread_id;
     }
 
-    void launch_kernel_compute_pixel_morton_value(uint32_t* d_pixel_order, uint32_t tile_size, uint32_t x_resolution, uint32_t y_resolution, uint32_t threads_per_block, cudaStream_t user_stream)
+    void launch_kernel_generate_pixel_order_keys(uint32_t* d_pixel_order, uint32_t tile_size, uint32_t x_resolution, uint32_t y_resolution, uint32_t threads_per_block, cudaStream_t user_stream)
     {
         uint32_t n_pixel = x_resolution*y_resolution;
         uint32_t n_tile_x = (x_resolution + tile_size - 1) / tile_size;
@@ -103,7 +103,7 @@ namespace magik
         check_cuda_errors(cudaMallocAsync(&d_value_in_tmp_buffer, n_pixel * sizeof(uint32_t), user_stream));
 
         uint32_t n_block = (n_pixel + threads_per_block - 1) / threads_per_block;
-        kernel_generate_morton_keys<<<n_block, threads_per_block, 0, user_stream>>>(d_key_in_tmp_buffer, d_value_in_tmp_buffer, x_resolution, y_resolution, tile_size, n_tile_x, tile_id_bits, local_bits);
+        kernel_generate_pixel_order_keys<<<n_block, threads_per_block, 0, user_stream>>>(d_key_in_tmp_buffer, d_value_in_tmp_buffer, x_resolution, y_resolution, tile_size, n_tile_x, tile_id_bits, local_bits);
         check_cuda_errors(cudaGetLastError());
 
         size_t scratch_bytes = 0;

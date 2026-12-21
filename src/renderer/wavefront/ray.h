@@ -20,8 +20,6 @@ namespace magik
         uint32_t* d_id_B = nullptr;
     };
 
-    struct work_queue_t : ray_queue_base_t {};
-
     struct lens_queue_t : ray_queue_base_t {};
 
     struct initial_conditions_queue_t : ray_queue_base_t {};
@@ -188,10 +186,6 @@ namespace magik
     struct next_four_position_t { using type = vec4f; uint32_t n_dimension = 1; };
 
     struct next_four_momentum_t { using type = vec4f; uint32_t n_dimension = 1; };
-
-    struct momentum_derivative_start_t { using type = vec4f; uint32_t n_dimension = 1; };
-
-    struct momentum_derivative_end_t { using type = vec4f; uint32_t n_dimension = 1; };
 
     // Hit
     struct hit_matter_slot_t { using type = uint32_t; uint32_t n_dimension = 1; };

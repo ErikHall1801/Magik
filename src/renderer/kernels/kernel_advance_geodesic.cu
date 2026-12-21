@@ -29,8 +29,6 @@ namespace magik
         vec4f* d_next_four_momentum = nullptr;
         vec4f* d_current_four_position = nullptr;
         vec4f* d_current_four_momentum = nullptr;
-        vec4f* d_momentum_derivative_start = nullptr;
-        vec4f* d_momentum_derivative_end = nullptr;
         vec2f* d_packed_affine_parameters = nullptr;
         uint32_t* d_n_geodesic_step = nullptr;
 
@@ -49,8 +47,6 @@ namespace magik
             r.d_next_four_momentum = ray_pool.get<next_four_momentum_t>();
             r.d_current_four_position = ray_pool.get<current_four_position_t>();
             r.d_current_four_momentum = ray_pool.get<current_four_momentum_t>();
-            r.d_momentum_derivative_start = ray_pool.get<momentum_derivative_start_t>();
-            r.d_momentum_derivative_end = ray_pool.get<momentum_derivative_end_t>();
             r.d_packed_affine_parameters = ray_pool.get<packed_affine_parameters_t>();
             r.d_n_geodesic_step = ray_pool.get<n_geodesic_step_t>(); 
 

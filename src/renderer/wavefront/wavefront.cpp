@@ -19,7 +19,7 @@ namespace magik
         launch_kernel_generate_initial_conditions_async(state, stage, user_stream);
     }
 
-    static void allocate_wavefront_state_async(wavefront_state_t& state, uint32_t ray_pool_capacity, uint32_t tile_size, uint32_t x_resolution, uint32_t y_resolution, uint32_t n_isi_bin, uint32_t wavefront_threads_per_pixel, cudaStream_t user_stream)
+    static void allocate_wavefront_state_async(wavefront_state_t& state, uint32_t ray_pool_capacity, uint32_t tile_size, uint32_t x_resolution, uint32_t y_resolution, uint32_t n_isi_bin, uint32_t wavefront_threads_per_block, cudaStream_t user_stream)
     {
         auto& film_pool = state.film.pool;
         auto& ray_pool = state.paths.ray_pool;
@@ -60,7 +60,7 @@ namespace magik
 
         check_cuda_errors(cudaMemsetAsync(arena.d_base, 0x0, total_size_bytes, user_stream));
 
-        launch_kernel_compute_pixel_morton_value(progress.convergence_pool.get<pixel_order_t>(), tile_size, x_resolution, y_resolution, wavefront_threads_per_pixel, user_stream);
+        launch_kernel_generate_pixel_order_keys(progress.convergence_pool.get<pixel_order_t>(), tile_size, x_resolution, y_resolution, wavefront_threads_per_block, user_stream);
     }
 
     static void enqueue_device_cycle_async(wavefront_state_t &state, stage_t &stage, color_pipeline_descriptor_t &color_pipeline, cudaStream_t &user_stream)
@@ -96,7 +96,6 @@ namespace magik
     static void reset_wavefront_state_async(wavefront_state_t& state, stage_t &stage, color_pipeline_descriptor_t& color_pipeline, cudaStream_t user_stream)
     {
         auto& progress = state.progress;
-        progress.n_iteration = 0;
         progress.total_paths_completed = 0;
         progress.is_work_complete = false;
 
@@ -200,24 +199,16 @@ namespace magik
         check_cuda_errors(cudaMemcpyAsync(queue_header_array, d_header_base, queue_pool.n_queue*sizeof(ray_queue_base_header_t), cudaMemcpyDeviceToHost, user_stream));
         check_cuda_errors(cudaStreamSynchronize(user_stream));
 
-        // The idea is that we update this eventually so that the host itself calculates the runtime totlas
-        uint32_t i_work = queue_pool.get_header_device_ptr<work_queue_t>() - d_header_base;
-        uint32_t i_initial_conditions = queue_pool.get_header_device_ptr<initial_conditions_queue_t>() - d_header_base;
         uint32_t i_advance_A = queue_pool.get_header_device_ptr<advance_A_queue_t>() - d_header_base;
-        uint32_t i_advance_B = queue_pool.get_header_device_ptr<advance_B_queue_t>() - d_header_base;
-        uint32_t i_intersect = queue_pool.get_header_device_ptr<intersect_queue_t>() - d_header_base;
-        uint32_t i_bxdf = queue_pool.get_header_device_ptr<bxdf_queue_t>() - d_header_base;
         uint32_t i_redistribute = queue_pool.get_header_device_ptr<redistribute_queue_t>() - d_header_base;
         uint32_t i_free = queue_pool.get_header_device_ptr<free_queue_t>() - d_header_base;
         uint32_t i_complete = queue_pool.get_header_device_ptr<complete_queue_t>() - d_header_base;
 
         auto& paths = state.paths;
         paths.sync_timepoint_ns = time_now();
-        paths.snapshot_n_in_flight = stage.render_settings.ray_pool_capacity - queue_header_array[i_complete].live_count - queue_header_array[i_work].live_count - queue_header_array[i_free].live_count;
+        paths.snapshot_n_in_flight = stage.render_settings.ray_pool_capacity - queue_header_array[i_complete].live_count - queue_header_array[i_free].live_count;
         paths.snapshot_count_complete = queue_header_array[i_complete].live_count;
-        paths.snapshot_count_work = queue_header_array[i_work].live_count;
-        paths.snapshot_count_advance_A = queue_header_array[i_advance_A].live_count;
-        paths.snapshot_count_free = queue_header_array[i_free].live_count;
+        paths.snapshot_count_start_from_free_queue = queue_header_array[i_free].live_count;
 
         MAGIK_ASSERT((queue_header_array[i_advance_A].live_count +  queue_header_array[i_complete].live_count + queue_header_array[i_free].live_count + queue_header_array[i_redistribute].live_count) == stage.render_settings.ray_pool_capacity, "Rays leak !");
     }
@@ -226,18 +217,18 @@ namespace magik
     {
         auto& paths = state.paths;
         auto& queue_pool = state.paths.queue_pool;
-        uint32_t free_queue_count = paths.snapshot_count_free;
+        uint32_t free_queue_count = paths.snapshot_count_start_from_free_queue;
         uint32_t paths_capacity = paths.ray_pool.n_element_count;
         uint32_t in_flight = paths.snapshot_n_in_flight;
         bool refill = (free_queue_count >= paths_capacity * stage.render_settings.refill_threshold) || (in_flight == 0 && free_queue_count > 0);
 
         if(refill)
         {
-            paths.snapshot_count_work = free_queue_count;
+            paths.snapshot_count_start_from_free_queue = free_queue_count;
             state.progress.total_paths_completed += free_queue_count;
         }
 
-        queue_pool.ceiling = in_flight + paths.snapshot_count_work;
+        queue_pool.ceiling = in_flight + paths.snapshot_count_start_from_free_queue;
 
         if(paths.snapshot_count_complete == paths_capacity)
         {
@@ -258,7 +249,7 @@ namespace magik
         fetch_queue_counts_sync_point(state, stage, user_stream);
         refill_or_complete(state, stage, user_stream);
 
-        if(state.paths.snapshot_count_work > 0)
+        if(state.paths.snapshot_count_start_from_free_queue > 0)
         {
             initialize_paths_from_free_queue(state, stage, color_pipeline, user_stream);
         }

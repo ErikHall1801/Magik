@@ -11,9 +11,9 @@
 
 namespace magik
 {
-    using queue_pool_layout = queue_pool_t<work_queue_t, lens_queue_t, initial_conditions_queue_t, advance_A_queue_t, advance_B_queue_t, intersect_queue_t, bxdf_queue_t, redistribute_queue_t, free_queue_t, complete_queue_t>;
+    using queue_pool_layout = queue_pool_t<lens_queue_t, initial_conditions_queue_t, advance_A_queue_t, advance_B_queue_t, intersect_queue_t, bxdf_queue_t, redistribute_queue_t, free_queue_t, complete_queue_t>;
 
-    using ray_pool_layout = soa_pool_t<pixel_id_t, sensor_wavelength_nm_t, throughput_t, spectral_radiance_t, packed_rng_variables_t, initial_observer_spatial_direction_t, initial_observer_spatial_position_t, initial_four_vector_contraction_t, packed_affine_parameters_t, current_four_position_t, current_four_momentum_t, next_four_position_t, next_four_momentum_t, momentum_derivative_start_t, momentum_derivative_end_t, hit_matter_slot_t, hit_normal_t, n_geodesic_step_t, n_reflected_t>;
+    using ray_pool_layout = soa_pool_t<pixel_id_t, sensor_wavelength_nm_t, throughput_t, spectral_radiance_t, packed_rng_variables_t, initial_observer_spatial_direction_t, initial_observer_spatial_position_t, initial_four_vector_contraction_t, packed_affine_parameters_t, current_four_position_t, current_four_momentum_t, next_four_position_t, next_four_momentum_t, hit_matter_slot_t, hit_normal_t, n_geodesic_step_t, n_reflected_t>;
 
     using film_pool_layout = soa_pool_t<intrinsic_spectral_irradiance_t, x_sample_t>;
 
@@ -42,7 +42,6 @@ namespace magik
         struct progress_t
         {
             bool is_work_complete = false;
-            uint64_t n_iteration = 0; 
             uint64_t total_paths_completed = 0;
             unsigned long long* d_n_work_item_issued = nullptr;
             unsigned long long* d_n_active = nullptr;
@@ -66,9 +65,7 @@ namespace magik
             uint64_t sync_timepoint_ns = 0;
             uint32_t snapshot_n_in_flight = 0;
             uint32_t snapshot_count_complete = 0;
-            uint32_t snapshot_count_work = 0;
-            uint32_t snapshot_count_advance_A = 0;
-            uint32_t snapshot_count_free = 0;
+            uint32_t snapshot_count_start_from_free_queue = 0;
             ray_pool_layout ray_pool;
             queue_pool_layout queue_pool;
         } paths;

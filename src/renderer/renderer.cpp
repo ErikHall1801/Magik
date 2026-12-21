@@ -100,7 +100,7 @@ namespace magik
         manager->performance_statistics.total_wavefront_queue_pool = manager->wavefront_state.memory.total_size_queue_pool;
 
         manager->performance_statistics.timestamp_ns = manager->wavefront_state.paths.sync_timepoint_ns;
-        manager->performance_statistics.total_paths_completed = manager->wavefront_state.progress.total_paths_completed + manager->wavefront_state.paths.snapshot_count_free;
+        manager->performance_statistics.total_paths_completed = manager->wavefront_state.progress.total_paths_completed + manager->wavefront_state.paths.snapshot_count_start_from_free_queue;
         manager->performance_statistics.paths_in_flight = manager->wavefront_state.paths.snapshot_n_in_flight;
     }
 

@@ -134,7 +134,6 @@ typedef enum e_magik_result_types
 
 /**
 * @brief Prints system info to the console
-* 
 */
 MAGIK_API void magik_get_system_info();
 
@@ -336,7 +335,7 @@ typedef struct magik_trace_geodesic_metric_parameters_t
     float event_horizon_scalar; // > 1 
     float schwarzschild_mass; // In kg
     float kerr_mass; // In kg
-    float kerr_spin;
+    float kerr_spin; // Dimensionless. The physical range is from -1 to 1. 
 } magik_trace_geodesic_metric_parameters_t;
 
 typedef struct magik_trace_geodesic_integrator_parameters_t
@@ -811,13 +810,13 @@ typedef struct MAGIK_ALIGN8 magik_command_set_metric_t
 typedef struct MAGIK_ALIGN8 magik_command_set_absolute_error_tolerance_t
 {
     magik_command_header_t header;
-    float absolute_error_tolerance; // Recommended value: 1e-3f
+    float absolute_error_tolerance; // Recommended value: 1e-4f
 } magik_command_set_absolute_error_tolerance_t;
 
 typedef struct MAGIK_ALIGN8 magik_command_set_relative_error_tolerance_t
 {
     magik_command_header_t header;
-    float relative_error_tolerance; // Recommended value: 1e-10f
+    float relative_error_tolerance; // Recommended value: 1e-6f
 } magik_command_set_relative_error_tolerance_t;
 
 typedef struct MAGIK_ALIGN8 magik_command_set_max_substeps_t
@@ -1034,8 +1033,8 @@ typedef struct MAGIK_ALIGN8 magik_command_set_n_reflected_limit_t
 typedef struct MAGIK_ALIGN8 magik_command_set_x_sample_min_max_t
 {
     magik_command_header_t header;
-    uint32_t min;
-    uint32_t max;
+    uint32_t min; // Recommended value: 32
+    uint32_t max; // Recommended value: 1024
 } magik_command_set_x_sample_min_max_t;
 
 typedef struct MAGIK_ALIGN8 magik_command_set_noise_threshold_and_floor_t
@@ -1048,7 +1047,7 @@ typedef struct MAGIK_ALIGN8 magik_command_set_noise_threshold_and_floor_t
 typedef struct MAGIK_ALIGN8 magik_command_set_ray_pool_capacity_t
 {
     magik_command_header_t header;
-    uint32_t capacity;
+    uint32_t capacity; // Recommended value: 1.000.000
 } magik_command_set_ray_pool_capacity_t;
 
 typedef struct MAGIK_ALIGN8 magik_command_set_refill_threshold_t
@@ -1060,7 +1059,7 @@ typedef struct MAGIK_ALIGN8 magik_command_set_refill_threshold_t
 typedef struct MAGIK_ALIGN8 magik_command_set_progress_tile_size_t
 {
     magik_command_header_t header;
-    uint32_t progress_tile_size; 
+    uint32_t progress_tile_size; // Recommended value: 64
 } magik_command_set_progress_tile_size_t;
 
 typedef struct MAGIK_ALIGN8 magik_command_set_global_seed_t
@@ -1243,7 +1242,7 @@ typedef struct MAGIK_ALIGN8 magik_event_render_framebuffer_submission_t
     uint64_t y_resolution;
     uint64_t channels;
     uint64_t data_size;
-    const void* _data; // For now this data is always a float pointer
+    const void* _data;
     uint32_t memory_type; // True type is e_magik_cqs_memory_types
 } magik_event_render_framebuffer_submission_t;
 

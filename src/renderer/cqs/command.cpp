@@ -452,7 +452,7 @@ namespace magik
             [](magik_render_manager_t ctx, const magik_command_set_camera_resolution_t& cmd)
             {
                 uint32_t x_ = cmd.x_resolution, y_ = cmd.y_resolution;
-                if(isnan(x_*y_) || isinf(x_*y_) || (x_ <= 2) || (y_ <= 2)) {return warning(ctx, cmd.header, MAGIK_RESULT_INVALID_VALUE_RANGE); return;}
+                if((x_ <= 2) || (y_ <= 2)) {return warning(ctx, cmd.header, MAGIK_RESULT_INVALID_VALUE_RANGE); return;}
                 raise_update_policy(ctx->pending.wavefront, MAGIK_WAVEFRONT_UPDATE_POLICY_REALLOC);
                 raise_update_policy(ctx->pending.framebuffer, MAGIK_FRAMEBUFFER_UPDATE_POLICY_REALLOC_RENDERBUFFER);
                 ctx->stage.optical_system_settings.x_resolution = x_;
@@ -469,7 +469,7 @@ namespace magik
         (
             [](magik_render_manager_t ctx, const magik_command_set_n_intrinsic_spectral_irradiance_bin_t& cmd)
             {
-                if(isnan(cmd.n_isi_bin) || isinf(cmd.n_isi_bin) || (cmd.n_isi_bin > 64) || (cmd.n_isi_bin == 0)) {return warning(ctx, cmd.header, MAGIK_RESULT_INVALID_VALUE_RANGE); return;}
+                if((cmd.n_isi_bin > 64) || (cmd.n_isi_bin == 0)) {return warning(ctx, cmd.header, MAGIK_RESULT_INVALID_VALUE_RANGE); return;}
                 raise_update_policy(ctx->pending.wavefront, MAGIK_WAVEFRONT_UPDATE_POLICY_REALLOC);
                 raise_update_policy(ctx->pending.color_pipeline, MAGIK_COLOR_PIPELINE_UPDATE_POLICY_STRICT);
                 ctx->stage.color_settings.n_isi_bin = cmd.n_isi_bin;
@@ -658,7 +658,7 @@ namespace magik
         (
             [](magik_render_manager_t ctx, const magik_command_set_n_geodesic_step_limit_t& cmd)
             {
-                raise_update_policy(ctx->pending.wavefront, MAGIK_WAVEFRONT_UPDATE_POLICY_REALLOC);
+                raise_update_policy(ctx->pending.wavefront, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
                 ctx->stage.render_settings.n_geodesic_step_limit = cmd.n_geodesic_step_limit;
             }
         ),
@@ -699,7 +699,7 @@ namespace magik
             [](magik_render_manager_t ctx, const magik_command_set_ray_pool_capacity_t& cmd)
             {
                 raise_update_policy(ctx->pending.wavefront, MAGIK_WAVEFRONT_UPDATE_POLICY_REALLOC);
-                if(cmd.capacity == 0 || isnan(cmd.capacity) || isinf(cmd.capacity)) {warning(ctx, cmd.header, MAGIK_RESULT_INVALID_VALUE_RANGE); return; }
+                if(cmd.capacity == 0) {warning(ctx, cmd.header, MAGIK_RESULT_INVALID_VALUE_RANGE); return; }
                 ctx->stage.render_settings.ray_pool_capacity = cmd.capacity;
             }
         ),
@@ -719,7 +719,7 @@ namespace magik
             [](magik_render_manager_t ctx, const magik_command_set_progress_tile_size_t& cmd)
             {
                 raise_update_policy(ctx->pending.wavefront, MAGIK_WAVEFRONT_UPDATE_POLICY_REALLOC);
-                if(isnan(cmd.progress_tile_size) || isinf(cmd.progress_tile_size) || ((cmd.progress_tile_size != 0) && ((cmd.progress_tile_size & (cmd.progress_tile_size - 1)) != 0))) {warning(ctx, cmd.header, MAGIK_RESULT_INVALID_VALUE_RANGE); return; }
+                if(((cmd.progress_tile_size != 0) && ((cmd.progress_tile_size & (cmd.progress_tile_size - 1)) != 0)) || (cmd.progress_tile_size == 0)) {warning(ctx, cmd.header, MAGIK_RESULT_INVALID_VALUE_RANGE); return; }
                 ctx->stage.render_settings.progression_tile_size = cmd.progress_tile_size;
             }
         ),
@@ -729,7 +729,6 @@ namespace magik
             [](magik_render_manager_t ctx, const magik_command_set_global_seed_t& cmd)
             {
                 raise_update_policy(ctx->pending.wavefront, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
-                if(isnan(cmd.global_seed) || isinf(cmd.global_seed)) {warning(ctx, cmd.header, MAGIK_RESULT_INVALID_VALUE_RANGE); return; }
                 ctx->stage.render_settings.global_seed = cmd.global_seed;
             }
         ),

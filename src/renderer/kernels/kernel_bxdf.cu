@@ -34,8 +34,6 @@ namespace magik
         vec4f* d_current_four_momentum = nullptr;
         vec4f* d_next_four_position = nullptr;
         vec4f* d_next_four_momentum = nullptr;
-        vec4f* d_momentum_derivative_start = nullptr;
-        vec4f* d_momentum_derivative_end = nullptr;
         float* d_initial_four_vector_contraction = nullptr;
         float* d_throughput = nullptr;
         vec2f* d_packed_affine_parameters = nullptr;
@@ -64,8 +62,6 @@ namespace magik
             r.d_current_four_momentum = ray_pool.get<current_four_momentum_t>();
             r.d_next_four_position = ray_pool.get<next_four_position_t>();
             r.d_next_four_momentum = ray_pool.get<next_four_momentum_t>();
-            r.d_momentum_derivative_start = ray_pool.get<momentum_derivative_start_t>();
-            r.d_momentum_derivative_end = ray_pool.get<momentum_derivative_end_t>();
             r.d_initial_four_vector_contraction = ray_pool.get<initial_four_vector_contraction_t>();
             r.d_throughput = ray_pool.get<throughput_t>();
             r.d_packed_affine_parameters = ray_pool.get<packed_affine_parameters_t>();
@@ -87,7 +83,9 @@ namespace magik
 
         curandStatePhilox4_32_10 rng_state = create_philox_rng(args.global_seed, args.d_packed_rng_variables[ray_id]);
 
-        bxdf_velocity_context v_context = generate_velocity_context(args.d_sensor_wavelength_nm[ray_id], metric<T>::length_scale(metric_parameters), args.d_initial_four_vector_contraction[ray_id], args.d_packed_affine_parameters[ray_id].x, args.d_packed_affine_parameters[ray_id].y, args.d_throughput[ray_id], args.d_current_four_position[ray_id], args.d_current_four_momentum[ray_id], args.d_next_four_position[ray_id], args.d_next_four_momentum[ray_id], args.d_momentum_derivative_start[ray_id], args.d_momentum_derivative_end[ray_id], vec3f{args.d_hit_normal[ray_id].x, args.d_hit_normal[ray_id].y, args.d_hit_normal[ray_id].z}, &rng_state);
+        vec4f momentum_derivative_start; // These need to be computed by the intersection kernel, since they only matter for interpolation. Thus they are a part of hit info
+        vec4f momentum_derivative_end; // These need to be computed by the intersection kernel, since they only matter for interpolation. Thus they are a part of hit info
+        bxdf_velocity_context v_context = generate_velocity_context(args.d_sensor_wavelength_nm[ray_id], metric<T>::length_scale(metric_parameters), args.d_initial_four_vector_contraction[ray_id], args.d_packed_affine_parameters[ray_id].x, args.d_packed_affine_parameters[ray_id].y, args.d_throughput[ray_id], args.d_current_four_position[ray_id], args.d_current_four_momentum[ray_id], args.d_next_four_position[ray_id], args.d_next_four_momentum[ray_id], momentum_derivative_start, momentum_derivative_end, vec3f{args.d_hit_normal[ray_id].x, args.d_hit_normal[ray_id].y, args.d_hit_normal[ray_id].z}, &rng_state);
         vec3f result_three_velocity = -bxdf_matter::local_proper_velocity_function(v_context); // Negated so authors direct physical velocities
 
         bxdf_material_context m_context = generate_material_context<T>(metric_parameters, v_context, -result_three_velocity / magik::speed_of_light);
@@ -109,14 +107,6 @@ namespace magik
         bump_packed_rng_variables_counter(&args.d_packed_rng_variables[ray_id]);
     }
  
-    /*
-    This is temporary logic to get something on the screen. The proper bxdf pipeline will
-    utilize NVRTC throughout and not rely on a compile-time matter list at all. The hope 
-    is that once we expand the system, while a lot of logic will have to change, the core
-    concepts stay the same. 
-    Regardless of how NVRTC works, we will need to sort the bxdf queue and matter evalu-
-    uation stays the same too. 
-    */
     template<class... T> struct matter_list {};
 
     using registered_matter = matter_list<bxdf_null_matter_t, bxdf_diffuse_matter_t, bxdf_illuminant_matter_t, bxdf_horizon_matter_t>;

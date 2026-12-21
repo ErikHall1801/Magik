@@ -19,11 +19,11 @@ namespace magik
         uint32_t x_sample_max = 1024;
         float noise_threshold = 0.005f;
         float noise_floor = 0.0001f;
-        uint32_t ray_pool_capacity = 500000;
+        uint32_t ray_pool_capacity = 1000000;
         uint64_t global_seed = 352412;
     
         // Advanced
         float refill_threshold = 0.5f;
-        uint32_t progression_tile_size = 32;
+        uint32_t progression_tile_size = 64;
     };
 }
