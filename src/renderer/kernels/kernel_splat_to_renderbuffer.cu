@@ -4,7 +4,7 @@
 #include "device_color_utilities.cuh"
 #include "color_pipeline.h"
 #include "color_settings.h"
-#include "render_settings.h"
+#include "wavefront_settings.h"
 
 namespace magik
 {
@@ -62,8 +62,8 @@ namespace magik
     {
         if(!d_renderbuffer) return;
 
-        dim3 threads_per_block = dim3(stage.render_settings.threads_per_block_x, stage.render_settings.threads_per_block_y, 1);
-        dim3 n_block = magik::compute_n_blocks(stage.optical_system_settings.x_resolution, stage.optical_system_settings.y_resolution, stage.render_settings.threads_per_block_x, stage.render_settings.threads_per_block_y);
+        dim3 threads_per_block = dim3(stage.wavefront_settings.threads_per_block_x, stage.wavefront_settings.threads_per_block_y, 1);
+        dim3 n_block = magik::compute_n_blocks(stage.optical_system_settings.x_resolution, stage.optical_system_settings.y_resolution, stage.wavefront_settings.threads_per_block_x, stage.wavefront_settings.threads_per_block_y);
 
         kernel_splat_to_renderbuffer_t args = kernel_splat_to_renderbuffer_t::create(state, stage.color_settings, color_pipeline_descriptor, stage.optical_system_settings.x_resolution, stage.optical_system_settings.y_resolution, d_renderbuffer);
 

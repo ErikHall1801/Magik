@@ -1,16 +1,15 @@
 #pragma once
 
-#include "internal_math.h"
 #include <cstdint>
 
 namespace magik
 {
-    struct render_settings_t
+    struct wavefront_settings_t
     {
         // CUDA Specific
         uint32_t threads_per_block_x = 16;
         uint32_t threads_per_block_y = 16;
-        uint32_t wavefront_threads_per_block = 256;
+        uint32_t threads_per_block = 256;
 
         // Basic
         uint32_t n_geodesic_step_limit = 512;
@@ -21,9 +20,9 @@ namespace magik
         float noise_floor = 0.0001f;
         uint32_t ray_pool_capacity = 1000000;
         uint64_t global_seed = 352412;
-    
+
         // Advanced
-        float refill_threshold = 0.5f;
+        float refill_threshold = 0.1f;
         uint32_t progression_tile_size = 64;
     };
 }

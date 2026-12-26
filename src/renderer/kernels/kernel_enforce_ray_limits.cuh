@@ -6,5 +6,5 @@
 
 namespace magik
 {
-    void launch_kernel_enforce_ray_limits_async(wavefront_state_t& state, render_settings_t& render_settings, cudaStream_t user_stream);
+    void launch_kernel_enforce_ray_limits_async(wavefront_state_t& state, wavefront_settings_t& wavefront_settings, cudaStream_t user_stream);
 }

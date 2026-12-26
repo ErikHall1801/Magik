@@ -52,7 +52,7 @@ namespace magik
             r.d_initial_conditions_queue_count = queue_pool.get_live_count_device_ptr<initial_conditions_queue_t>();
 
             auto& optical_system_settings = stage.optical_system_settings;
-            r.global_seed = stage.render_settings.global_seed;
+            r.global_seed = stage.wavefront_settings.global_seed;
             r.x_resolution = optical_system_settings.x_resolution;
             r.y_resolution = optical_system_settings.y_resolution;
 
@@ -106,7 +106,7 @@ namespace magik
     void launch_kernel_generate_thin_lens_ray_async(wavefront_state_t& state, stage_t& stage, color_pipeline_descriptor_t& color_pipeline_descriptor, cudaStream_t user_stream)
     {
         auto& queue_pool = state.paths.queue_pool;
-        uint32_t threads_per_block = stage.render_settings.wavefront_threads_per_block;
+        uint32_t threads_per_block = stage.wavefront_settings.threads_per_block;
         uint32_t n_block = (queue_pool.ceiling + threads_per_block - 1) / threads_per_block;
 
         kernel_generate_thin_lens_ray_args_t args = kernel_generate_thin_lens_ray_args_t::create(state, stage, color_pipeline_descriptor);

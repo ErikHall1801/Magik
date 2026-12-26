@@ -120,10 +120,10 @@ namespace magik
     void launch_kernel_bxdf_async(wavefront_state_t& state, stage_t& stage, cudaStream_t user_stream)
     {
         auto& queue_pool = state.paths.queue_pool;
-        uint32_t threads_per_block = stage.render_settings.wavefront_threads_per_block;
+        uint32_t threads_per_block = stage.wavefront_settings.threads_per_block;
         uint32_t n_block = state.device_cycle.n_block; // (queue_pool.ceiling + threads_per_block - 1) / threads_per_block;
 
-        kernel_bxdf_args_t args = kernel_bxdf_args_t::create(state, stage.render_settings.global_seed);
+        kernel_bxdf_args_t args = kernel_bxdf_args_t::create(state, stage.wavefront_settings.global_seed);
         bool time_reversed = true;
 
         bool successful = dispatch_list(supported_metrics{}, stage.relativity_settings.metric_type, [&](auto tag)

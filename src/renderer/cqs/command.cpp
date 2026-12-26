@@ -659,7 +659,7 @@ namespace magik
             [](magik_render_manager_t ctx, const magik_command_set_n_geodesic_step_limit_t& cmd)
             {
                 raise_update_policy(ctx->pending.wavefront, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
-                ctx->stage.render_settings.n_geodesic_step_limit = cmd.n_geodesic_step_limit;
+                ctx->stage.wavefront_settings.n_geodesic_step_limit = cmd.n_geodesic_step_limit;
             }
         ),
 
@@ -668,7 +668,7 @@ namespace magik
             [](magik_render_manager_t ctx, const magik_command_set_n_reflected_limit_t& cmd)
             {
                 raise_update_policy(ctx->pending.wavefront, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
-                ctx->stage.render_settings.n_reflected_limit = cmd.n_reflected_limit;
+                ctx->stage.wavefront_settings.n_reflected_limit = cmd.n_reflected_limit;
             }
         ),
 
@@ -678,8 +678,8 @@ namespace magik
             {
                 raise_update_policy(ctx->pending.wavefront, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
                 if(cmd.max < cmd.min) {warning(ctx, cmd.header, MAGIK_RESULT_INVALID_VALUE_RANGE); return; }
-                ctx->stage.render_settings.x_sample_max = cmd.max;
-                ctx->stage.render_settings.x_sample_min = cmd.min;
+                ctx->stage.wavefront_settings.x_sample_max = cmd.max;
+                ctx->stage.wavefront_settings.x_sample_min = cmd.min;
             }
         ),
 
@@ -689,8 +689,8 @@ namespace magik
             {
                 raise_update_policy(ctx->pending.wavefront, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
                 if((cmd.noise_threshold < 0.0f) || (cmd.noise_floor < 0.0f) || (cmd.noise_floor == 0.0f)) {warning(ctx, cmd.header, MAGIK_RESULT_INVALID_VALUE_RANGE); return; }
-                ctx->stage.render_settings.noise_threshold = cmd.noise_threshold;
-                ctx->stage.render_settings.noise_floor = cmd.noise_floor;
+                ctx->stage.wavefront_settings.noise_threshold = cmd.noise_threshold;
+                ctx->stage.wavefront_settings.noise_floor = cmd.noise_floor;
             }
         ),
 
@@ -700,7 +700,7 @@ namespace magik
             {
                 raise_update_policy(ctx->pending.wavefront, MAGIK_WAVEFRONT_UPDATE_POLICY_REALLOC);
                 if(cmd.capacity == 0) {warning(ctx, cmd.header, MAGIK_RESULT_INVALID_VALUE_RANGE); return; }
-                ctx->stage.render_settings.ray_pool_capacity = cmd.capacity;
+                ctx->stage.wavefront_settings.ray_pool_capacity = cmd.capacity;
             }
         ),
 
@@ -710,7 +710,7 @@ namespace magik
             {
                 raise_update_policy(ctx->pending.wavefront, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
                 if(cmd.threshold == 0 || isnan(cmd.threshold) || isinf(cmd.threshold)) {warning(ctx, cmd.header, MAGIK_RESULT_INVALID_VALUE_RANGE); return; }
-                ctx->stage.render_settings.refill_threshold = cmd.threshold;
+                ctx->stage.wavefront_settings.refill_threshold = cmd.threshold;
             }
         ),
 
@@ -720,7 +720,7 @@ namespace magik
             {
                 raise_update_policy(ctx->pending.wavefront, MAGIK_WAVEFRONT_UPDATE_POLICY_REALLOC);
                 if(((cmd.progress_tile_size != 0) && ((cmd.progress_tile_size & (cmd.progress_tile_size - 1)) != 0)) || (cmd.progress_tile_size == 0)) {warning(ctx, cmd.header, MAGIK_RESULT_INVALID_VALUE_RANGE); return; }
-                ctx->stage.render_settings.progression_tile_size = cmd.progress_tile_size;
+                ctx->stage.wavefront_settings.progression_tile_size = cmd.progress_tile_size;
             }
         ),
 
@@ -729,7 +729,7 @@ namespace magik
             [](magik_render_manager_t ctx, const magik_command_set_global_seed_t& cmd)
             {
                 raise_update_policy(ctx->pending.wavefront, MAGIK_WAVEFRONT_UPDATE_POLICY_RESET);
-                ctx->stage.render_settings.global_seed = cmd.global_seed;
+                ctx->stage.wavefront_settings.global_seed = cmd.global_seed;
             }
         ),
     });

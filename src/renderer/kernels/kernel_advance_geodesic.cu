@@ -81,7 +81,7 @@ namespace magik
     {
         auto& queue_pool = state.paths.queue_pool;
         auto& ray_pool = state.paths.ray_pool;
-        uint32_t threads_per_block = stage.render_settings.wavefront_threads_per_block;
+        uint32_t threads_per_block = stage.wavefront_settings.threads_per_block;
         uint32_t n_block = state.device_cycle.n_block; // (queue_pool.ceiling + threads_per_block - 1) / threads_per_block;
 
         uint32_t n_key_bits = static_cast<uint32_t>(std::bit_width(ray_pool.n_element_count - 1));

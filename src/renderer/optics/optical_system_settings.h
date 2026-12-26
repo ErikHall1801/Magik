@@ -14,7 +14,7 @@
 
 namespace magik
 {
-    struct optical_system_settings_t
+    struct optical_settings_t
     {
         // Lens
         float focal_length = 12.0f;

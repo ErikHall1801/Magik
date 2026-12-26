@@ -1,7 +1,7 @@
 #include "kernel_enforce_ray_limits.cuh"
 #include "cuda_device_utilities.cuh"
 #include "cuda_host_utilities.h"
-#include "render_settings.h"
+#include "wavefront_settings.h"
 
 namespace magik
 {
@@ -25,7 +25,7 @@ namespace magik
         uint32_t n_geodesic_step_limit;
         uint32_t n_reflected_limit;
 
-        __host__ static kernel_enforce_ray_limits_args_t create(wavefront_state_t& state, render_settings_t& render_settings)
+        __host__ static kernel_enforce_ray_limits_args_t create(wavefront_state_t& state, wavefront_settings_t& wavefront_settings)
         {
             kernel_enforce_ray_limits_args_t r;
             auto& ray_pool = state.paths.ray_pool;
@@ -43,8 +43,8 @@ namespace magik
             r.d_pixel_id = ray_pool.get<pixel_id_t>();
             r.d_spectral_radiance = ray_pool.get<spectral_radiance_t>();
 
-            r.n_geodesic_step_limit = render_settings.n_geodesic_step_limit;
-            r.n_reflected_limit = render_settings.n_reflected_limit;
+            r.n_geodesic_step_limit = wavefront_settings.n_geodesic_step_limit;
+            r.n_reflected_limit = wavefront_settings.n_reflected_limit;
             return r;
         }
     };
@@ -82,13 +82,13 @@ namespace magik
         }
     }
 
-    void launch_kernel_enforce_ray_limits_async(wavefront_state_t& state, render_settings_t& render_settings, cudaStream_t user_stream)
+    void launch_kernel_enforce_ray_limits_async(wavefront_state_t& state, wavefront_settings_t& wavefront_settings, cudaStream_t user_stream)
     {
         auto& queue_pool = state.paths.queue_pool;
-        uint32_t threads_per_block = render_settings.wavefront_threads_per_block;
+        uint32_t threads_per_block = wavefront_settings.threads_per_block;
         uint32_t n_block = state.device_cycle.n_block; // (queue_pool.ceiling + threads_per_block - 1) / threads_per_block;
 
-        kernel_enforce_ray_limits_args_t args = kernel_enforce_ray_limits_args_t::create(state, render_settings);
+        kernel_enforce_ray_limits_args_t args = kernel_enforce_ray_limits_args_t::create(state, wavefront_settings);
 
         kernel_enforce_ray_limits<<<n_block, threads_per_block, 0, user_stream>>>(args);
         check_cuda_errors(cudaGetLastError());

@@ -14,12 +14,12 @@ namespace magik
 {
     static void initialize_paths_from_free_queue(wavefront_state_t &state, stage_t &stage, color_pipeline_descriptor_t& color_pipeline, cudaStream_t &user_stream)
     {
-        launch_kernel_assign_from_free_queue_async(state,  stage.render_settings, user_stream);
+        launch_kernel_assign_from_free_queue_async(state,  stage.wavefront_settings, user_stream);
         launch_kernel_generate_thin_lens_ray_async(state, stage, color_pipeline, user_stream);
         launch_kernel_generate_initial_conditions_async(state, stage, user_stream);
     }
 
-    static void allocate_wavefront_state_async(wavefront_state_t& state, uint32_t ray_pool_capacity, uint32_t tile_size, uint32_t x_resolution, uint32_t y_resolution, uint32_t n_isi_bin, uint32_t wavefront_threads_per_block, cudaStream_t user_stream)
+    static void allocate_wavefront_state_async(wavefront_state_t& state, uint32_t ray_pool_capacity, uint32_t tile_size, uint32_t x_resolution, uint32_t y_resolution, uint32_t n_isi_bin, uint32_t threads_per_block, cudaStream_t user_stream)
     {
         auto& film_pool = state.film.pool;
         auto& ray_pool = state.paths.ray_pool;
@@ -60,12 +60,12 @@ namespace magik
 
         check_cuda_errors(cudaMemsetAsync(arena.d_base, 0x0, total_size_bytes, user_stream));
 
-        launch_kernel_generate_pixel_order_keys(progress.convergence_pool.get<pixel_order_t>(), tile_size, x_resolution, y_resolution, wavefront_threads_per_block, user_stream);
+        launch_kernel_generate_pixel_order_keys(progress.convergence_pool.get<pixel_order_t>(), tile_size, x_resolution, y_resolution, threads_per_block, user_stream);
     }
 
     static void enqueue_device_cycle_async(wavefront_state_t &state, stage_t &stage, color_pipeline_descriptor_t &color_pipeline, cudaStream_t &user_stream)
     {
-        auto& active_settings = stage.render_settings;
+        auto& active_settings = stage.wavefront_settings;
         auto& active_camera = stage.optical_system_settings;
         auto& film_pool = state.film.pool;
 
@@ -75,7 +75,7 @@ namespace magik
             launch_kernel_intersect_async(state, stage, user_stream);
             launch_kernel_bxdf_async(state, stage, user_stream);
             launch_kernel_redistribute_radiance_async(state, stage, user_stream);
-            launch_kernel_enforce_ray_limits_async(state, stage.render_settings, user_stream);
+            launch_kernel_enforce_ray_limits_async(state, stage.wavefront_settings, user_stream);
 
             state.paths.queue_pool.swap_queues<advance_A_queue_t, advance_B_queue_t>();
         }
@@ -126,11 +126,11 @@ namespace magik
         check_cuda_errors(cudaMemsetAsync(state.progress.d_n_work_item_issued, 0x0, sizeof(unsigned long long), user_stream));
 
         launch_active_pixel_compaction_async(state.memory.d_cub_scratch, state.memory.total_size_cub_scratch_max, convergence_pool.get<needs_samples_t>(), progress.convergence_pool.get<pixel_order_t>(), convergence_pool.get<active_pixel_t>(), state.progress.d_n_active, n_pixel, user_stream);
-        launch_kernel_generate_free_queue_async(state, stage.render_settings.wavefront_threads_per_block, user_stream);
+        launch_kernel_generate_free_queue_async(state, stage.wavefront_settings.threads_per_block, user_stream);
 
         initialize_paths_from_free_queue(state, stage, color_pipeline, user_stream);
 
-        state.device_cycle.n_block = (stage.render_settings.ray_pool_capacity + stage.render_settings.wavefront_threads_per_block - 1)/stage.render_settings.wavefront_threads_per_block;
+        state.device_cycle.n_block = (stage.wavefront_settings.ray_pool_capacity + stage.wavefront_settings.threads_per_block - 1)/stage.wavefront_settings.threads_per_block;
 
         destroy_device_graph(state.device_cycle.graph);
 
@@ -145,9 +145,9 @@ namespace magik
     static void realloc_wavefront_state(wavefront_state_t& state, stage_t &stage, color_pipeline_descriptor_t& color_pipeline, cudaStream_t user_stream)
     {
         auto& optical_system = stage.optical_system_settings;
-        auto& active_settings = stage.render_settings;
+        auto& active_settings = stage.wavefront_settings;
         release_wavefront_state(state, user_stream);
-        allocate_wavefront_state_async(state, active_settings.ray_pool_capacity, active_settings.progression_tile_size, optical_system.x_resolution, optical_system.y_resolution, color_pipeline.n_spectral_bin, stage.render_settings.wavefront_threads_per_block, user_stream);
+        allocate_wavefront_state_async(state, active_settings.ray_pool_capacity, active_settings.progression_tile_size, optical_system.x_resolution, optical_system.y_resolution, color_pipeline.n_spectral_bin, stage.wavefront_settings.threads_per_block, user_stream);
         reset_wavefront_state_async(state, stage, color_pipeline, user_stream);
     }
 
@@ -206,11 +206,11 @@ namespace magik
 
         auto& paths = state.paths;
         paths.sync_timepoint_ns = time_now();
-        paths.snapshot_n_in_flight = stage.render_settings.ray_pool_capacity - queue_header_array[i_complete].live_count - queue_header_array[i_free].live_count;
+        paths.snapshot_n_in_flight = stage.wavefront_settings.ray_pool_capacity - queue_header_array[i_complete].live_count - queue_header_array[i_free].live_count;
         paths.snapshot_count_complete = queue_header_array[i_complete].live_count;
         paths.snapshot_count_free = queue_header_array[i_free].live_count;
 
-        MAGIK_ASSERT((queue_header_array[i_advance_A].live_count +  queue_header_array[i_complete].live_count + queue_header_array[i_free].live_count + queue_header_array[i_redistribute].live_count) == stage.render_settings.ray_pool_capacity, "Rays leak !");
+        MAGIK_ASSERT((queue_header_array[i_advance_A].live_count +  queue_header_array[i_complete].live_count + queue_header_array[i_free].live_count + queue_header_array[i_redistribute].live_count) == stage.wavefront_settings.ray_pool_capacity, "Rays leak !");
     }
 
     static void refill_or_complete(wavefront_state_t &state, stage_t &stage, cudaStream_t &user_stream)
@@ -220,7 +220,7 @@ namespace magik
         uint32_t free_queue_count = paths.snapshot_count_free;
         uint32_t paths_capacity = paths.ray_pool.n_element_count;
         uint32_t in_flight = paths.snapshot_n_in_flight;
-        bool refill = (free_queue_count >= paths_capacity * stage.render_settings.refill_threshold) || (in_flight == 0 && free_queue_count > 0);
+        bool refill = (free_queue_count >= paths_capacity * stage.wavefront_settings.refill_threshold) || (in_flight == 0 && free_queue_count > 0);
 
         paths.snapshot_count_to_start = refill ? free_queue_count : 0;
         state.progress.total_paths_completed += paths.snapshot_count_to_start;

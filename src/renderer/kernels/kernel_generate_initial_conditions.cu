@@ -100,7 +100,7 @@ namespace magik
     void launch_kernel_generate_initial_conditions_async(wavefront_state_t& state, stage_t& stage, cudaStream_t user_stream)
     {
         auto& queue_pool = state.paths.queue_pool;
-        uint32_t threads_per_block = stage.render_settings.wavefront_threads_per_block;
+        uint32_t threads_per_block = stage.wavefront_settings.threads_per_block;
         uint32_t n_block = (queue_pool.ceiling + threads_per_block - 1) / threads_per_block;
 
         kernel_generate_initial_conditions_args_t args = kernel_generate_initial_conditions_args_t::create(state, stage);
